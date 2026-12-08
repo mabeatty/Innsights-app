@@ -1,3 +1,4 @@
+import { withCurrentPaymentDue } from "./g702";
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -390,10 +391,7 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
 
     // Update snapshot_json with recalculated values
     const existingSnapshot = draw.snapshot_json ?? {};
-    const updatedG702 = {
-      ...existingSnapshot.g702,
-      "8. Current Payment Due": totalAmount - totalRetainage,
-    };
+    const updatedG702 = withCurrentPaymentDue(existingSnapshot.g702, totalAmount - totalRetainage);
 
     await (supabase as any)
       .from("draw_history")

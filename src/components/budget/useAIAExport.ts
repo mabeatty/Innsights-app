@@ -1,10 +1,9 @@
 import { useMemo, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { BudgetRow, BudgetTransaction } from "./types";
+import { BudgetRow, BudgetTransaction, fmtDecimal } from "./types";
 import type { G702FormData } from "./G702Tab";
-
-const APPROVED_STATUSES = new Set(["Approved", "Paid", "Deferred"]);
+import { APPROVED_STATUSES, makeDivisionMatcher } from "./g702";
 
 const DIV_TO_AIA_ITEM: Record<string, string> = {
   "01": "1", "02": "2", "03": "3", "04": "4", "05": "5",
@@ -18,6 +17,12 @@ const DIV_TO_AIA_ITEM: Record<string, string> = {
   "75": "75", "76": "76", "77": "77", "78": "78", "79": "79", "80": "80",
 };
 
+// The template has one fixed row per code above, zero-padded below 10.
+const templateCode = (division: string) => (/^\d$/.test(division) ? `0${division}` : division);
+
+// The template's SUMIFS only read Detail rows 3–92.
+const DETAIL_ROW_LIMIT = 90;
+
 export function useAIAExport(
   budgetRows: BudgetRow[],
   transactions: BudgetTransaction[],
@@ -27,16 +32,19 @@ export function useAIAExport(
 
   const divisionExportRows = useMemo(() => {
     const txByDiv = new Map<string, BudgetTransaction[]>();
+    const matchDivision = makeDivisionMatcher(budgetRows);
     for (const txn of transactions) {
       if (!APPROVED_STATUSES.has(txn.status)) continue;
-      const list = txByDiv.get(txn.division_number) ?? [];
+      const line = matchDivision(txn.division_number);
+      if (line === null) continue;
+      const list = txByDiv.get(line) ?? [];
       list.push(txn);
-      txByDiv.set(txn.division_number, list);
+      txByDiv.set(line, list);
     }
     return budgetRows.map((row) => {
       const divTxns = txByDiv.get(row.division_number) ?? [];
       return {
-        divisionNumber: row.division_number,
+        divisionNumber: templateCode(row.division_number),
         scheduledValue: row.scheduled_value,
         previousApplication: divTxns.filter((t) => t.draw_id != null).reduce((s, t) => s + Number(t.amount), 0),
         thisPeriod: divTxns.filter((t) => t.draw_id == null).reduce((s, t) => s + Number(t.amount), 0),
@@ -46,13 +54,13 @@ export function useAIAExport(
 
   const invoiceRows = useMemo(() => {
     return transactions
-      .filter((t) => (t.status === "Approved" || t.status === "Paid") && !t.draw_id)
+      .filter((t) => APPROVED_STATUSES.has(t.status) && !t.draw_id)
       .map((t) => ({
         vendor: t.payee,
         invoiceNumber: String(t.transaction_number),
         invoiceDate: t.date,
         drawNumber: formData.applicationNo,
-        aiaItemNumber: DIV_TO_AIA_ITEM[t.division_number] ?? t.division_number,
+        aiaItemNumber: DIV_TO_AIA_ITEM[templateCode(t.division_number)] ?? t.division_number,
         costType: t.transaction_type,
         costAmount: Number(t.amount),
         retainageAmount: Number(t.retainage_amount),
@@ -111,7 +119,26 @@ export function useAIAExport(
       link.download = fileName;
       link.click();
       URL.revokeObjectURL(url);
-      toast.success("AIA G702/G703 exported successfully.");
+      // Say plainly when the file is incomplete: the template can't hold these.
+      const omitted = divisionExportRows.filter(
+        (r) => !(r.divisionNumber in DIV_TO_AIA_ITEM) && (Number(r.scheduledValue) || r.previousApplication || r.thisPeriod),
+      );
+      if (omitted.length > 0) {
+        const value = omitted.reduce((s, r) => s + Number(r.scheduledValue), 0);
+        toast.error(
+          `Incomplete export: ${omitted.length} budget lines (${fmtDecimal(value)} scheduled) have no row in the Excel template: ${omitted.map((r) => r.divisionNumber).join(", ")}`,
+          { duration: 30000 },
+        );
+      }
+      if (invoiceRows.length > DETAIL_ROW_LIMIT) {
+        toast.error(
+          `Incomplete export: the template totals only the first ${DETAIL_ROW_LIMIT} invoice lines; this draw has ${invoiceRows.length}.`,
+          { duration: 30000 },
+        );
+      }
+      if (omitted.length === 0 && invoiceRows.length <= DETAIL_ROW_LIMIT) {
+        toast.success("AIA G702/G703 exported successfully.");
+      }
     } catch (err: any) {
       console.error("AIA export error:", err);
       toast.error(err.message || "Failed to export AIA document.");

@@ -1,3 +1,4 @@
+import { withCurrentPaymentDue } from "./g702";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -178,7 +179,7 @@ export default function EditDrawTransactionsDialog({ draw, projectId, onOpenChan
       }
 
       const existingSnapshot = draw.snapshot_json ?? {};
-      const updatedG702 = { ...existingSnapshot.g702, "8. Current Payment Due": netTotal };
+      const updatedG702 = withCurrentPaymentDue(existingSnapshot.g702, netTotal);
       const { error: drawError } = await supabase
         .from("draw_history")
         .update({ total_amount: netTotal, snapshot_json: { ...existingSnapshot, g702: updatedG702 } })
