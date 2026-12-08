@@ -26,7 +26,7 @@ const defaultDraggableItems = [
   { title: "Pipeline", url: "/pipeline", icon: Workflow, requiresInvestmentAccess: true },
   { title: "Document Library", url: "/internal-documents", icon: FolderOpen, requiresInvestmentAccess: false },
   { title: "Vendors", url: "/vendors", icon: Building2, requiresInvestmentAccess: false },
-  { title: "Invoices", url: "/invoices", icon: FileCheck, requiresInvestmentAccess: false },
+  { title: "Project Accounting", url: "/project-accounting", icon: FileCheck, requiresInvestmentAccess: false },
 ];
 
 const iconMap: Record<string, typeof LayoutDashboard> = {
@@ -58,7 +58,8 @@ export function AppSidebar() {
         const titles: string[] = JSON.parse(stored);
         const itemMap = new Map(defaultDraggableItems.map(i => [i.title, i]));
         const ordered = titles
-          .map(t => itemMap.get(t))
+          // "Invoices" was renamed; keep its saved position.
+          .map(t => itemMap.get(t === "Invoices" ? "Project Accounting" : t))
           .filter(Boolean) as typeof defaultDraggableItems;
         for (const item of defaultDraggableItems) {
           if (!ordered.find(o => o.title === item.title)) ordered.push(item);
@@ -120,7 +121,7 @@ export function AppSidebar() {
     ? []
     : draggableItems
         .filter((item) => !item.requiresInvestmentAccess || investmentAccess)
-        .filter((item) => accessLevel !== "view" || (item.url !== "/internal-documents" && item.url !== "/vendors" && item.url !== "/invoices" && item.url !== "/payments"));
+        .filter((item) => accessLevel !== "view" || (item.url !== "/internal-documents" && item.url !== "/vendors" && item.url !== "/project-accounting" && item.url !== "/payments"));
 
   const renderProjectList = (items: SidebarProject[]) => (
     <SidebarMenu>

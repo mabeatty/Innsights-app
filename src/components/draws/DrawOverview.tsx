@@ -1,0 +1,411 @@
+import { useCallback, useEffect, useState } from "react";
+import { format, parseISO } from "date-fns";
+import { Check, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import {
+  STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex,
+  type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
+} from "./drawLogic";
+
+const db = supabase as any;
+
+const money = (n: number | null) =>
+  n == null ? "—" : Number(n).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const day = (d: string | null | undefined) => (d ? format(parseISO(d), "MMM d") : "");
+const today = () => format(new Date(), "yyyy-MM-dd");
+
+const SEVERITY_STYLE: Record<Severity, string> = {
+  blocker: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+  warning: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+  waiting: "bg-muted text-muted-foreground",
+};
+const WAIVER_LABEL: Record<WaiverStatus, string> = { received: "Received", missing: "Missing", issue: "Issue", na: "N/A" };
+const WAIVER_STYLE: Record<WaiverStatus, string> = {
+  received: "text-green-700 dark:text-green-400",
+  missing: "text-amber-700 dark:text-amber-400",
+  issue: "text-red-700 dark:text-red-400",
+  na: "text-muted-foreground",
+};
+
+interface Project { id: string; name: string }
+
+function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export default function DrawOverview() {
+  const { accessLevel, isConsultant } = useAuth();
+  const canEdit = accessLevel !== "view" && !isConsultant;
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [cycles, setCycles] = useState<DrawCycle[]>([]);
+  const [flags, setFlags] = useState<DrawFlag[]>([]);
+  const [waivers, setWaivers] = useState<DrawWaiver[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [cycleId, setCycleId] = useState<string | null>(null);
+  const [showResolved, setShowResolved] = useState(false);
+  const [flagForm, setFlagForm] = useState<{ title: string; detail: string; owner: string; severity: Severity } | null>(null);
+  const [newItem, setNewItem] = useState("");
+  const [newVendor, setNewVendor] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [p, c, f, w] = await Promise.all([
+      db.from("projects").select("id, name").order("name"),
+      db.from("draw_cycles").select("*").order("draw_number", { ascending: false }),
+      db.from("draw_flags").select("*"),
+      db.from("draw_waivers").select("*").order("sort_order"),
+    ]);
+    if (p.error || c.error || f.error || w.error) toast.error("Failed to load draws.");
+    setProjects(p.data ?? []);
+    setCycles(c.data ?? []);
+    setFlags(f.data ?? []);
+    setWaivers(w.data ?? []);
+    setLoading(false);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  /** Runs a write, reports a failure, and reloads so the screen shows what was saved. */
+  const save = async (query: PromiseLike<{ error: unknown }>) => {
+    const { error } = await query;
+    if (error) toast.error("Save failed.");
+    await load();
+    return !error;
+  };
+
+  if (loading) return <p className="py-4 text-sm text-muted-foreground">Loading draws…</p>;
+
+  const tracked = projects.filter((p) => cycles.some((c) => c.project_id === p.id));
+  const untracked = projects.filter((p) => !cycles.some((c) => c.project_id === p.id));
+  const latest = (pid: string) => cycles.find((c) => c.project_id === pid)!;
+  // A flag stays on its project until resolved, even after the next draw starts.
+  const projectFlags = (pid: string) => {
+    const ids = new Set(cycles.filter((c) => c.project_id === pid).map((c) => c.id));
+    return flags.filter((f) => ids.has(f.draw_cycle_id)).sort(bySeverity);
+  };
+
+  const startTracking = async (pid: string) => {
+    const { data } = await db.from("draw_history").select("draw_number").eq("project_id", pid)
+      .order("draw_number", { ascending: false }).limit(1);
+    const number = (data?.[0]?.draw_number ?? 0) + 1;
+    await save(db.from("draw_cycles").insert({
+      project_id: pid, draw_number: number, stage: "prepped", stage_dates: { prepped: today() },
+      checklist: ["AIA signed", "Invoices combined into one PDF", `Conditional lien waivers, Draw ${number}`, "Sent to bank", "Funding confirmed"]
+        .map((label) => ({ label, done: false })),
+    }));
+    setProjectId(pid);
+    setCycleId(null);
+  };
+
+  const selectedProject = tracked.find((p) => p.id === projectId) ?? tracked[0];
+  const history = selectedProject ? cycles.filter((c) => c.project_id === selectedProject.id) : [];
+  const cycle = history.find((c) => c.id === cycleId) ?? history[0];
+
+  const startNextDraw = async () => {
+    const last = history[0];
+    setBusy(true);
+    const { data, error } = await db.from("draw_cycles").insert({
+      project_id: last.project_id,
+      draw_number: last.draw_number + 1,
+      period_to: last.period_to ? nextMonthEnd(last.period_to) : null,
+      stage: "prepped",
+      stage_dates: { prepped: today() },
+      checklist: rollChecklist(last.checklist, last.draw_number),
+    }).select("id").single();
+    if (error) toast.error("Could not start the next draw.");
+    else {
+      const rows = rollWaivers(waivers.filter((w) => w.draw_cycle_id === last.id))
+        .map((w) => ({ ...w, draw_cycle_id: data.id }));
+      if (rows.length) await save(db.from("draw_waivers").insert(rows));
+      setCycleId(data.id);
+    }
+    await load();
+    setBusy(false);
+  };
+
+  const setStage = (stage: StageKey) =>
+    save(db.from("draw_cycles").update({ stage, stage_dates: moveToStage(cycle.stage_dates, stage, today()) }).eq("id", cycle.id));
+
+  const saveChecklist = (checklist: ChecklistItem[]) =>
+    save(db.from("draw_cycles").update({ checklist }).eq("id", cycle.id));
+
+  const addFlag = async () => {
+    if (!flagForm?.title.trim()) return;
+    const ok = await save(db.from("draw_flags").insert({
+      draw_cycle_id: cycle.id, title: flagForm.title.trim(), detail: flagForm.detail.trim() || null,
+      owner: flagForm.owner.trim() || null, severity: flagForm.severity,
+    }));
+    if (ok) setFlagForm(null);
+  };
+
+  const setFlagStatus = (flag: DrawFlag, status: "open" | "resolved") =>
+    save(db.from("draw_flags").update({ status, resolved_at: status === "resolved" ? new Date().toISOString() : null }).eq("id", flag.id));
+
+  const cycleWaivers = cycle ? waivers.filter((w) => w.draw_cycle_id === cycle.id) : [];
+  const allFlags = selectedProject ? projectFlags(selectedProject.id) : [];
+  const shownFlags = allFlags.filter((f) => showResolved || f.status === "open");
+  const resolvedCount = allFlags.filter((f) => f.status === "resolved").length;
+  const done = cycle?.checklist.filter((i) => i.done).length ?? 0;
+
+  const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => (
+    <Select value={w[field]} disabled={!canEdit} onValueChange={(v) => save(db.from("draw_waivers").update({ [field]: v }).eq("id", w.id))}>
+      <SelectTrigger aria-label={`${w.vendor} ${field === "prior_status" ? "prior" : "current"} waiver`} className={cn("h-8 w-[112px]", WAIVER_STYLE[w[field]])}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {Object.entries(WAIVER_LABEL).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+
+  return (
+    <div className="space-y-5">
+      {/* All projects: where each current draw stands */}
+      <div className="overflow-x-auto rounded-lg border bg-card">
+        <table className="w-full min-w-[900px] text-sm">
+          <thead>
+            <tr className="border-b text-xs text-muted-foreground">
+              <th className="px-4 py-2 text-left font-medium">Project</th>
+              {STAGES.map((s) => <th key={s.key} className="px-2 py-2 text-center font-medium">{s.label}</th>)}
+              <th className="px-4 py-2 text-right font-medium">Open flags</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tracked.map((p) => {
+              const d = latest(p.id);
+              const at = stageIndex(d.stage);
+              const open = projectFlags(p.id).filter((f) => f.status === "open");
+              const blockers = open.filter((f) => f.severity === "blocker").length;
+              return (
+                <tr key={p.id} className={cn("border-b last:border-0", selectedProject?.id === p.id && "bg-muted/50")}>
+                  <td className="px-4 py-3">
+                    <button className="text-left font-medium text-foreground hover:underline" onClick={() => { setProjectId(p.id); setCycleId(null); }}>
+                      {p.name}
+                    </button>
+                    <div className="text-xs text-muted-foreground">Draw {d.draw_number} · {money(d.amount)}</div>
+                  </td>
+                  {STAGES.map((s, i) => (
+                    <td key={s.key} className="px-2 py-3 text-center">
+                      <span
+                        aria-label={i === at ? `Current stage: ${s.label}` : undefined}
+                        className={cn("mx-auto block rounded-full",
+                          i === at ? "h-4 w-4 bg-primary ring-4 ring-primary/20" : i < at ? "h-2.5 w-2.5 bg-primary/70" : "h-2.5 w-2.5 bg-border")}
+                      />
+                      <span className="mt-1 block h-4 text-[11px] text-muted-foreground">{i <= at ? day(d.stage_dates[s.key]) : ""}</span>
+                    </td>
+                  ))}
+                  <td className="px-4 py-3 text-right">
+                    <span className="font-medium">{open.length}</span>
+                    {blockers > 0 && <span className={cn("ml-2 rounded-full px-2 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
+                  </td>
+                </tr>
+              );
+            })}
+            {tracked.length === 0 && (
+              <tr><td colSpan={STAGES.length + 2} className="px-4 py-6 text-center text-muted-foreground">No draws are being tracked yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {canEdit && untracked.length > 0 && (
+        <Select value="" onValueChange={startTracking}>
+          <SelectTrigger aria-label="Track another project" className="w-[260px]"><SelectValue placeholder="Track another project…" /></SelectTrigger>
+          <SelectContent>{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+        </Select>
+      )}
+
+      {selectedProject && cycle && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-base font-semibold text-foreground">{selectedProject.name}</h2>
+              <Select value={cycle.id} onValueChange={setCycleId}>
+                <SelectTrigger aria-label="Draw" className="h-8 w-[120px]"><SelectValue /></SelectTrigger>
+                <SelectContent>{history.map((c) => <SelectItem key={c.id} value={c.id}>Draw {c.draw_number}</SelectItem>)}</SelectContent>
+              </Select>
+              <span className="text-sm text-muted-foreground">
+                {cycle.period_to ? `Period to ${format(parseISO(cycle.period_to), "MMM d, yyyy")} · ` : ""}{money(cycle.amount)}
+              </span>
+            </div>
+            {canEdit && <Button variant="outline" size="sm" disabled={busy} onClick={startNextDraw}>Start Draw {history[0].draw_number + 1}</Button>}
+          </div>
+          {cycle.summary && <p className="max-w-4xl text-sm text-muted-foreground">{cycle.summary}</p>}
+
+          <Section title="Stage">
+            <ol className="flex flex-wrap gap-2 p-4">
+              {STAGES.map((s, i) => {
+                const at = stageIndex(cycle.stage);
+                return (
+                  <li key={s.key}>
+                    <button
+                      disabled={!canEdit}
+                      aria-current={i === at ? "step" : undefined}
+                      onClick={() => setStage(s.key)}
+                      className={cn("rounded-md border px-3 py-2 text-left text-sm transition-colors enabled:hover:border-primary",
+                        i === at ? "border-primary bg-primary text-primary-foreground" : i < at ? "bg-muted text-foreground" : "text-muted-foreground")}
+                    >
+                      <span className="flex items-center gap-1.5">{i < at && <Check className="h-3.5 w-3.5" />}{s.label}</span>
+                      <span className="block h-4 text-[11px] opacity-80">{i <= at ? day(cycle.stage_dates[s.key]) : ""}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </Section>
+
+          <Section
+            title={`Open flags (${allFlags.length - resolvedCount})`}
+            aside={
+              <div className="flex items-center gap-2">
+                {resolvedCount > 0 && <Button variant="ghost" size="sm" onClick={() => setShowResolved((v) => !v)}>{showResolved ? "Hide" : "Show"} resolved ({resolvedCount})</Button>}
+                {canEdit && <Button size="sm" variant="outline" onClick={() => setFlagForm({ title: "", detail: "", owner: "", severity: "warning" })}><Plus className="mr-1 h-4 w-4" />Add flag</Button>}
+              </div>
+            }
+          >
+            <ul className="divide-y">
+              {shownFlags.map((f) => {
+                const from = history.find((c) => c.id === f.draw_cycle_id);
+                return (
+                  <li key={f.id} className={cn("flex items-start gap-3 px-4 py-3", f.status === "resolved" && "opacity-60")}>
+                    <span className={cn("mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium capitalize", SEVERITY_STYLE[f.severity])}>{f.severity}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-foreground">{f.title}</p>
+                      {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
+                      <p className="mt-1 text-xs text-muted-foreground">{[f.owner && `Owner: ${f.owner}`, from && `Draw ${from.draw_number}`].filter(Boolean).join(" · ")}</p>
+                    </div>
+                    {canEdit && (
+                      <Button variant="ghost" size="sm" onClick={() => setFlagStatus(f, f.status === "open" ? "resolved" : "open")}>
+                        {f.status === "open" ? "Resolve" : "Reopen"}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+              {shownFlags.length === 0 && <li className="px-4 py-4 text-sm text-muted-foreground">Nothing open.</li>}
+            </ul>
+          </Section>
+
+          <div className="grid gap-5 xl:grid-cols-5">
+            <div className="xl:col-span-3">
+              <Section title="Lien waivers">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-xs text-muted-foreground">
+                        <th className="px-4 py-2 text-left font-medium">Vendor</th>
+                        <th className="px-2 py-2 text-right font-medium">Amount</th>
+                        <th className="px-2 py-2 text-left font-medium">Draw {cycle.draw_number - 1} (prior)</th>
+                        <th className="px-2 py-2 text-left font-medium">Draw {cycle.draw_number}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cycleWaivers.map((w) => (
+                        <tr key={w.id} className="border-b last:border-0 align-top">
+                          <td className="px-4 py-2">
+                            <div className="text-foreground">{w.vendor}</div>
+                            {[w.prior_note, w.current_note].filter(Boolean).map((note) => <div key={note} className="text-xs text-muted-foreground">{note}</div>)}
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums">{money(w.amount)}</td>
+                          <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
+                          <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
+                          <td className="px-2 py-2">
+                            {canEdit && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${w.vendor}`} onClick={() => window.confirm(`Remove ${w.vendor} from this draw's waivers?`) && save(db.from("draw_waivers").delete().eq("id", w.id))}><X className="h-4 w-4" /></Button>}
+                          </td>
+                        </tr>
+                      ))}
+                      {cycleWaivers.length === 0 && <tr><td colSpan={5} className="px-4 py-4 text-muted-foreground">No vendors listed.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+                {canEdit && (
+                  <form className="flex gap-2 border-t p-3" onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newVendor.trim()) return;
+                    if (await save(db.from("draw_waivers").insert({ draw_cycle_id: cycle.id, vendor: newVendor.trim(), sort_order: cycleWaivers.length }))) setNewVendor("");
+                  }}>
+                    <Input value={newVendor} onChange={(e) => setNewVendor(e.target.value)} placeholder="Add a vendor" className="h-8" />
+                    <Button type="submit" size="sm" variant="outline">Add</Button>
+                  </form>
+                )}
+              </Section>
+            </div>
+
+            <div className="xl:col-span-2">
+              <Section title="Pre-submission checklist" aside={<span className="text-xs text-muted-foreground">{done} of {cycle.checklist.length} done</span>}>
+                <ul className="divide-y">
+                  {cycle.checklist.map((item, i) => (
+                    <li key={`${item.label}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
+                      <Checkbox
+                        id={`check-${i}`} className="mt-0.5" checked={item.done} disabled={!canEdit}
+                        onCheckedChange={(v) => saveChecklist(cycle.checklist.map((c, j) => j === i ? { ...c, done: v === true, at: v === true ? today() : undefined } : c))}
+                      />
+                      <label htmlFor={`check-${i}`} className="min-w-0 flex-1 text-sm text-foreground">
+                        {item.label}
+                        {item.note && <span className="block text-xs text-muted-foreground">{item.note}</span>}
+                      </label>
+                      <span className="text-xs text-muted-foreground">{item.done ? day(item.at) : ""}</span>
+                    </li>
+                  ))}
+                </ul>
+                {canEdit && (
+                  <form className="flex gap-2 border-t p-3" onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newItem.trim()) return;
+                    if (await saveChecklist([...cycle.checklist, { label: newItem.trim(), done: false }])) setNewItem("");
+                  }}>
+                    <Input value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="Add an item" className="h-8" />
+                    <Button type="submit" size="sm" variant="outline">Add</Button>
+                  </form>
+                )}
+              </Section>
+            </div>
+          </div>
+        </>
+      )}
+
+      <Dialog open={!!flagForm} onOpenChange={(open) => !open && setFlagForm(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add flag</DialogTitle></DialogHeader>
+          {flagForm && (
+            <div className="space-y-3">
+              <Input aria-label="Flag title" placeholder="What's wrong or outstanding?" value={flagForm.title} onChange={(e) => setFlagForm({ ...flagForm, title: e.target.value })} />
+              <Textarea aria-label="Flag detail" placeholder="Detail (optional)" value={flagForm.detail} onChange={(e) => setFlagForm({ ...flagForm, detail: e.target.value })} />
+              <div className="flex gap-3">
+                <Input aria-label="Owner" placeholder="Owner" value={flagForm.owner} onChange={(e) => setFlagForm({ ...flagForm, owner: e.target.value })} />
+                <Select value={flagForm.severity} onValueChange={(v) => setFlagForm({ ...flagForm, severity: v as Severity })}>
+                  <SelectTrigger aria-label="Severity" className="w-[140px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="blocker">Blocker</SelectItem>
+                    <SelectItem value="warning">Warning</SelectItem>
+                    <SelectItem value="waiting">Waiting</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+          <DialogFooter><Button onClick={addFlag} disabled={!flagForm?.title.trim()}>Add flag</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

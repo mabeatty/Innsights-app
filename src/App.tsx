@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import Login from "./pages/Login";
@@ -19,7 +19,7 @@ import AdminTeam from "./pages/AdminTeam";
 import AdminExport from "./pages/AdminExport";
 import Settings from "./pages/Settings";
 import ExpenseReporting from "./pages/ExpenseReporting";
-import Invoices from "./pages/Invoices";
+import ProjectAccounting from "./pages/ProjectAccounting";
 import Payments from "./pages/Payments";
 import ExpenseSettings from "./pages/ExpenseSettings";
 import InvestmentManagement from "./pages/InvestmentManagement";
@@ -85,6 +85,11 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function InvoicesRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/project-accounting${search}`} replace />;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -110,7 +115,9 @@ const App = () => (
             <Route path="/vendors/pricing" element={<ProtectedRoute><VendorPriceLibrary /></ProtectedRoute>} />
             <Route path="/vendors/:vendorId" element={<ProtectedRoute><VendorDetail /></ProtectedRoute>} />
             <Route path="/expenses" element={<ProtectedRoute><ExpenseReporting /></ProtectedRoute>} />
-            <Route path="/invoices" element={<ProtectedRoute><Invoices /></ProtectedRoute>} />
+            <Route path="/project-accounting" element={<ProtectedRoute><ProjectAccounting /></ProtectedRoute>} />
+            {/* Old links, including emailed and in-app invoice notifications. */}
+            <Route path="/invoices" element={<InvoicesRedirect />} />
             <Route path="/payments" element={<ProtectedRoute><Payments /></ProtectedRoute>} />
             <Route path="/expenses/settings" element={<ProtectedRoute><ExpenseSettings /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
