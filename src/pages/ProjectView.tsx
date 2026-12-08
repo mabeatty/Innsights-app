@@ -295,7 +295,7 @@ export default function ProjectView() {
           <Tabs value={activeSubTab} onValueChange={setActiveSubTab}>
             <TabsList>
               <TabsTrigger value="project-accounting" className="gap-1.5">
-                <Receipt className="h-3.5 w-3.5" /> Project Accounting
+                <Receipt className="h-3.5 w-3.5" /> Draws
               </TabsTrigger>
               <TabsTrigger value="contracts" className="gap-1.5">
                 <FileSignature className="h-3.5 w-3.5" /> Contracts

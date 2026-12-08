@@ -86,8 +86,9 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 }
 
 function InvoicesRedirect() {
-  const { search } = useLocation();
-  return <Navigate to={`/project-accounting${search}`} replace />;
+  const params = new URLSearchParams(useLocation().search);
+  params.set("tab", "invoices");
+  return <Navigate to={`/project-accounting?${params}`} replace />;
 }
 
 const App = () => (

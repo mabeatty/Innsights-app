@@ -5,7 +5,7 @@ import DrawOverview from "@/components/draws/DrawOverview";
 
 export default function ProjectAccounting() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get("tab") === "draws" ? "draws" : "invoices";
+  const tab = searchParams.get("tab") === "invoices" || searchParams.has("open") ? "invoices" : "draws";
   const setTab = (value: string) =>
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -17,12 +17,12 @@ export default function ProjectAccounting() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold text-foreground">Project Accounting</h1>
-        <p className="text-sm text-muted-foreground">Invoices and draw status across every project.</p>
+        <p className="text-sm text-muted-foreground">Draw status and invoices across every project.</p>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="invoices">Invoices</TabsTrigger>
           <TabsTrigger value="draws">Draw Overview</TabsTrigger>
+          <TabsTrigger value="invoices">Invoices</TabsTrigger>
         </TabsList>
         <TabsContent value="invoices" className="mt-4"><InvoicesTable /></TabsContent>
         <TabsContent value="draws" className="mt-4"><DrawOverview /></TabsContent>
