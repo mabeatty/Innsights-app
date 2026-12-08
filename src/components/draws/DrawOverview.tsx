@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Mail, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import InvoiceIntake from "./InvoiceIntake";
+import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import {
   STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
@@ -67,6 +68,7 @@ export default function DrawOverview() {
   const [newItem, setNewItem] = useState("");
   const [newVendor, setNewVendor] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<DraftTarget | null>(null);
 
   const load = useCallback(async () => {
     const [p, c, f, w] = await Promise.all([
@@ -296,6 +298,11 @@ export default function DrawOverview() {
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
                       <p className="mt-1 text-xs text-muted-foreground">{[f.owner && `Owner: ${f.owner}`, from && `Draw ${from.draw_number}`].filter(Boolean).join(" · ")}</p>
                     </div>
+                    {canEdit && f.status === "open" && (
+                      <Button variant="outline" size="sm" onClick={() => setDraft({ projectId: selectedProject.id, flagId: f.id, label: f.title })}>
+                        <Mail className="mr-1 h-4 w-4" />Draft email
+                      </Button>
+                    )}
                     {canEdit && (
                       <Button variant="ghost" size="sm" onClick={() => setFlagStatus(f, f.status === "open" ? "resolved" : "open")}>
                         {f.status === "open" ? "Resolve" : "Reopen"}
@@ -332,7 +339,13 @@ export default function DrawOverview() {
                           <td className="px-2 py-2 text-right tabular-nums">{money(w.amount)}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
-                          <td className="px-2 py-2">
+                          <td className="whitespace-nowrap px-2 py-2 text-right">
+                            {canEdit && [w.prior_status, w.current_status].some((v) => v === "missing" || v === "issue") && (
+                              <Button variant="ghost" size="icon" className="h-8 w-8" title="Draft email" aria-label={`Draft email about ${w.vendor}`}
+                                onClick={() => setDraft({ projectId: selectedProject.id, waiverId: w.id, vendor: w.vendor, label: `${w.vendor} lien waivers` })}>
+                                <Mail className="h-4 w-4" />
+                              </Button>
+                            )}
                             {canEdit && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${w.vendor}`} onClick={() => window.confirm(`Remove ${w.vendor} from this draw's waivers?`) && save(db.from("draw_waivers").delete().eq("id", w.id))}><X className="h-4 w-4" /></Button>}
                           </td>
                         </tr>
@@ -386,6 +399,8 @@ export default function DrawOverview() {
           </div>
         </>
       )}
+
+      <DraftEmailDialog target={draft} onClose={() => setDraft(null)} />
 
       <Dialog open={!!flagForm} onOpenChange={(open) => !open && setFlagForm(null)}>
         <DialogContent>
