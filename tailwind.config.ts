@@ -1,5 +1,19 @@
 import type { Config } from "tailwindcss";
 
+// Stock Tailwind hues retuned to the Witness palette, so status chips and
+// callouts written with them stay on brand without touching each screen.
+const scale = (hue: number, sat: number) =>
+  Object.fromEntries(
+    ([[50, 96], [100, 92], [200, 84], [300, 73], [400, 62], [500, 46], [600, 33], [700, 27], [800, 22], [900, 16], [950, 11]] as const).map(
+      ([step, light]) => [step, `hsl(${hue} ${sat}% ${light}%)`],
+    ),
+  );
+const green = scale(165, 30);
+const ochre = scale(38, 55);
+const alert = scale(0, 50);
+const slate = scale(195, 16);
+const neutral = scale(45, 8);
+
 export default {
   darkMode: ["class"],
   content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
@@ -14,6 +28,20 @@ export default {
     },
     extend: {
       colors: {
+        green,
+        emerald: green,
+        teal: green,
+        amber: ochre,
+        yellow: ochre,
+        orange: ochre,
+        red: alert,
+        rose: alert,
+        blue: slate,
+        sky: slate,
+        indigo: slate,
+        gray: neutral,
+        slate: neutral,
+        zinc: neutral,
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -64,6 +92,9 @@ export default {
         },
       },
       borderRadius: {
+        DEFAULT: "var(--radius)",
+        xl: "var(--radius)",
+        "2xl": "var(--radius)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",

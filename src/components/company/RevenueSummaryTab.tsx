@@ -26,9 +26,9 @@ function KpiCard({ label, value, sub }: { label: string; value: string; sub?: st
 }
 
 const SERIES = [
-  { key: "developmentFee", label: "Development Fees", color: "#2a78d6" },
-  { key: "constructionFee", label: "Owner's Rep", color: "#eda100" },
-  { key: "consultingFee", label: "Consulting Fees", color: "#8e44ad" },
+  { key: "developmentFee", label: "Development Fees", color: "#285047" },
+  { key: "constructionFee", label: "Owner's Rep", color: "#B08D57" },
+  { key: "consultingFee", label: "Consulting Fees", color: "#6E5A78" },
 ];
 
 // Aggregates all three fee types onto one chart across the fixed 24-month

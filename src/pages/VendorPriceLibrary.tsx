@@ -180,7 +180,7 @@ export default function VendorPriceLibrary() {
       </p>
 
       <Tabs defaultValue="by-item">
-        <TabsList className="bg-blue-100 text-blue-900">
+        <TabsList>
           <TabsTrigger value="by-item">By Item</TabsTrigger>
           <TabsTrigger value="by-vendor">By Vendor</TabsTrigger>
         </TabsList>

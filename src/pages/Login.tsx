@@ -1,3 +1,4 @@
+import { WitnessMark } from "@/components/WitnessMark";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -103,8 +104,9 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
-      <Card className="w-full max-w-sm shadow-lg">
+      <Card className="w-full max-w-sm border-t-4 border-t-primary">
         <CardHeader className="text-center pb-2">
+          <WitnessMark className="mx-auto mb-3 h-9 w-9 text-[#0E9E69]" />
           <CardTitle className="text-2xl font-bold tracking-tight text-primary">
             Innsights
           </CardTitle>

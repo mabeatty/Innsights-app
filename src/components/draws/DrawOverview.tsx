@@ -184,9 +184,9 @@ export default function DrawOverview() {
         <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">
-              <th className="px-4 py-2 text-left font-medium">Project</th>
-              {STAGES.map((s) => <th key={s.key} className="px-2 py-2 text-center font-medium">{s.label}</th>)}
-              <th className="px-4 py-2 text-right font-medium">Open flags</th>
+              <th className="px-4 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Project</th>
+              {STAGES.map((s) => <th key={s.key} className="px-2 py-2 text-center text-[11px] font-bold uppercase tracking-[0.08em]">{s.label}</th>)}
+              <th className="px-4 py-2 text-right text-[11px] font-bold uppercase tracking-[0.08em]">Open flags</th>
             </tr>
           </thead>
           <tbody>
@@ -215,7 +215,7 @@ export default function DrawOverview() {
                   ))}
                   <td className="px-4 py-3 text-right">
                     <span className="font-medium">{open.length}</span>
-                    {blockers > 0 && <span className={cn("ml-2 rounded-full px-2 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
+                    {blockers > 0 && <span className={cn("ml-2 px-2 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
                   </td>
                 </tr>
               );
@@ -289,7 +289,7 @@ export default function DrawOverview() {
                 const from = history.find((c) => c.id === f.draw_cycle_id);
                 return (
                   <li key={f.id} className={cn("flex items-start gap-3 px-4 py-3", f.status === "resolved" && "opacity-60")}>
-                    <span className={cn("mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium capitalize", SEVERITY_STYLE[f.severity])}>{f.severity}</span>
+                    <span className={cn("mt-0.5 shrink-0 px-2 py-0.5 text-xs font-medium capitalize", SEVERITY_STYLE[f.severity])}>{f.severity}</span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-foreground">{f.title}</p>
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
@@ -314,10 +314,10 @@ export default function DrawOverview() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-xs text-muted-foreground">
-                        <th className="px-4 py-2 text-left font-medium">Vendor</th>
-                        <th className="px-2 py-2 text-right font-medium">Amount</th>
-                        <th className="px-2 py-2 text-left font-medium">Draw {cycle.draw_number - 1} (prior)</th>
-                        <th className="px-2 py-2 text-left font-medium">Draw {cycle.draw_number}</th>
+                        <th className="px-4 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Vendor</th>
+                        <th className="px-2 py-2 text-right text-[11px] font-bold uppercase tracking-[0.08em]">Amount</th>
+                        <th className="px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Draw {cycle.draw_number - 1} (prior)</th>
+                        <th className="px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Draw {cycle.draw_number}</th>
                         <th />
                       </tr>
                     </thead>

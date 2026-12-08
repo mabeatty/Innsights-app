@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { LayoutDashboard, FolderPlus, LogOut, FileText, Settings, Users, ChevronRight, Receipt, TrendingUp, GripVertical, AlertTriangle, FolderOpen, Building2, FileCheck, Banknote, Compass, DollarSign, Workflow } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
+import { WitnessMark } from "@/components/WitnessMark";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -147,7 +148,8 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0">
-      <div className="flex h-14 items-center px-5 border-b border-sidebar-border">
+      <div className="flex h-14 items-center gap-3 px-5 border-b border-sidebar-border">
+        <WitnessMark className="h-6 w-6 shrink-0 text-sidebar-primary" />
         <span className="text-lg font-bold tracking-tight text-sidebar-primary">
           Innsights
         </span>
@@ -202,10 +204,10 @@ export function AppSidebar() {
           <SidebarGroup>
             <Collapsible open={devOpen} onOpenChange={setDevOpen}>
               <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-1 group cursor-pointer">
-                <span className="text-xs uppercase tracking-wider text-sidebar-foreground/50 font-medium">
+                <span className="text-[11px] uppercase tracking-[0.14em] text-sidebar-muted font-bold">
                   Development
                 </span>
-                <ChevronRight className={`h-3.5 w-3.5 text-sidebar-foreground/50 transition-transform duration-200 ${devOpen ? "rotate-90" : ""}`} />
+                <ChevronRight className={`h-3.5 w-3.5 text-sidebar-muted transition-transform duration-200 ${devOpen ? "rotate-90" : ""}`} />
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <SidebarGroupContent>
@@ -220,10 +222,10 @@ export function AppSidebar() {
           <SidebarGroup>
             <Collapsible open={pipOpen} onOpenChange={setPipOpen}>
               <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-1 group cursor-pointer">
-                <span className="text-xs uppercase tracking-wider text-sidebar-foreground/50 font-medium">
+                <span className="text-[11px] uppercase tracking-[0.14em] text-sidebar-muted font-bold">
                   Asset Management
                 </span>
-                <ChevronRight className={`h-3.5 w-3.5 text-sidebar-foreground/50 transition-transform duration-200 ${pipOpen ? "rotate-90" : ""}`} />
+                <ChevronRight className={`h-3.5 w-3.5 text-sidebar-muted transition-transform duration-200 ${pipOpen ? "rotate-90" : ""}`} />
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <SidebarGroupContent>

@@ -139,12 +139,12 @@ export default function CompanyFinancialsTab() {
 
       <div>
         <h3 className="text-sm font-medium mb-2">Revenue: actual vs. budget by month</h3>
-        <VarianceChart data={revChartData} actualColor="#2a78d6" />
+        <VarianceChart data={revChartData} actualColor="#285047" />
       </div>
 
       <div>
         <h3 className="text-sm font-medium mb-2">Expenses: actual vs. budget by month</h3>
-        <VarianceChart data={expChartData} actualColor="#eb6834" />
+        <VarianceChart data={expChartData} actualColor="#B08D57" />
       </div>
 
       <div>

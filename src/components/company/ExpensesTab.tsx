@@ -27,7 +27,7 @@ function KpiCard({ label, value, sub }: { label: string; value: string; sub?: st
   );
 }
 
-const CATEGORY_COLORS = ["#c0392b", "#eda100", "#2a78d6", "#8e44ad", "#1baf7a", "#e84393", "#2c3e50", "#e67e22", "#16a085"];
+const CATEGORY_COLORS = ["#8B2C2C", "#B08D57", "#285047", "#6E5A78", "#7FA096", "#A86F6F", "#1A3530", "#4F6D80", "#8C8C7A"];
 
 // Company-wide expense tracking across the fixed 24-month Revenue/Company
 // calendar. Sourced from company_budget / company_actuals (the same tables

@@ -20,10 +20,10 @@ import type { SchedulePhase, ScheduleMilestone } from "./types";
 import { STATUS_COLORS } from "./types";
 
 const PHASE_HEX_COLORS: Record<number, string> = {
-  1: "#0D9488", // teal
-  2: "#2563EB", // blue
-  3: "#D97706", // amber
-  4: "#16A34A", // green
+  1: "#285047", // teal
+  2: "#4F6D80", // blue
+  3: "#B08D57", // amber
+  4: "#7FA096", // green
 };
 
 interface Props {

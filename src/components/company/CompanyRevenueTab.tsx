@@ -22,7 +22,7 @@ function KpiCard({ label, value, sub }: { label: string; value: string; sub?: st
   );
 }
 
-const PROJECT_COLORS = ["#2a78d6", "#eda100", "#c0392b", "#8e44ad", "#1baf7a", "#e84393", "#2c3e50", "#e67e22"];
+const PROJECT_COLORS = ["#285047", "#B08D57", "#8B2C2C", "#6E5A78", "#7FA096", "#A86F6F", "#1A3530", "#4F6D80"];
 
 interface CompanyRevenueTabProps {
   revenueType: string;

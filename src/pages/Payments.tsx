@@ -291,7 +291,7 @@ export default function Payments() {
       <p className="mb-5 text-sm text-muted-foreground">Pay approved invoices by check or ACH, and track each payment through its lifecycle.</p>
 
       <Tabs defaultValue="register">
-        <TabsList className="bg-blue-100 text-blue-900">
+        <TabsList>
           <TabsTrigger value="register">Payment Register</TabsTrigger>
           <TabsTrigger value="accounts">Bank Accounts</TabsTrigger>
         </TabsList>
