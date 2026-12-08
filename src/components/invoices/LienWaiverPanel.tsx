@@ -211,7 +211,7 @@ export default function LienWaiverPanel({ invoiceId, invoiceLabel, vendorName, p
   return (
     <section className="space-y-3 border-t pt-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Lien Waivers</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Lien Waivers</h3>
         <Button size="sm" className="gap-1.5" onClick={() => { resetForm(); setDialogOpen(true); }}>
           <Plus className="h-3.5 w-3.5" /> Log Waiver
         </Button>

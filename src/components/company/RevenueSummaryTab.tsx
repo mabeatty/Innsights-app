@@ -103,7 +103,7 @@ export default function RevenueSummaryTab() {
   return (
     <div className="space-y-6 pt-2">
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Revenue summary</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Revenue summary</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
           All fee revenue synced from QuickBooks, aggregated by month across a 24-month calendar. Real billed/received amounts only.
         </p>

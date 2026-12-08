@@ -59,7 +59,7 @@ export default function DevFeesTab() {
   return (
     <div className="space-y-6 pt-2">
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Development fees</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Development fees</h2>
         <p className="text-xs text-muted-foreground mt-0.5">Fee tracking across active development projects</p>
       </div>
 

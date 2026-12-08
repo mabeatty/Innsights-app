@@ -615,7 +615,7 @@ export default function AdminTemplates({ embedded }: { embedded?: boolean }) {
           <>
             {/* Room Types */}
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
                 <BedDouble className="h-4 w-4" /> Room Type Templates
               </h2>
               {roomTypesWithCount.length === 0 ? (
@@ -642,7 +642,7 @@ export default function AdminTemplates({ embedded }: { embedded?: boolean }) {
 
             {/* Bathroom Types */}
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
                 <Bath className="h-4 w-4" /> Bathroom Type Templates
               </h2>
               {bathTypesWithCount.length === 0 ? (
@@ -669,7 +669,7 @@ export default function AdminTemplates({ embedded }: { embedded?: boolean }) {
 
             {/* Public Area Types */}
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
                 <MapPin className="h-4 w-4" /> Public Area Templates
               </h2>
               {publicAreaTypesWithCount.length === 0 ? (

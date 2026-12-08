@@ -406,7 +406,7 @@ export default function TasksModule({ clickupListId, organizationId }: TasksModu
               >
                 {collapsed ? <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />}
                 <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                <span className="text-xs font-semibold uppercase tracking-wide">{statusName}</span>
+                <span className="text-xs font-semibold ">{statusName}</span>
                 <span className="text-xs text-muted-foreground">{statusTasks.length}</span>
               </button>
 

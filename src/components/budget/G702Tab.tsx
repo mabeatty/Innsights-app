@@ -84,7 +84,7 @@ export default function G702Tab({ budgetRows, transactions, materialsStored, for
       {/* ── Header Section ── */}
       <Card>
         <CardContent className="pt-5 pb-5">
-          <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+          <h3 className="text-xs font-semibold text-muted-foreground mb-4">
             Application for Payment
           </h3>
 
@@ -114,7 +114,7 @@ export default function G702Tab({ budgetRows, transactions, materialsStored, for
       {/* ── Summary Calculations ── */}
       <Card>
         <CardContent className="pt-5 pb-5">
-          <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+          <h3 className="text-xs font-semibold text-muted-foreground mb-4">
             Contractor's Application for Payment
           </h3>
           {(ledgerDifference !== 0 || unbudgeted.count > 0) && (

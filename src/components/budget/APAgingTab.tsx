@@ -91,7 +91,7 @@ export default function APAgingTab({ projectId }: Props) {
   return (
     <div className="space-y-5 pt-2">
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">AP Aging</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">AP Aging</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
           Invoices awaiting approval, and approved invoices not yet paid. Click a row to open the same detail view as the Invoices page.
         </p>
@@ -104,7 +104,7 @@ export default function APAgingTab({ projectId }: Props) {
 
       {/* ── Unapproved batch, listed first ── */}
       <div className="space-y-2">
-        <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wide flex items-center gap-1.5">
+        <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-500 flex items-center gap-1.5">
           Awaiting Approval
           {unapprovedRows.length > 0 && <span className="font-normal text-muted-foreground">({unapprovedRows.length}, {fmtDecimal(unapprovedTotal)})</span>}
         </h3>
@@ -135,7 +135,7 @@ export default function APAgingTab({ projectId }: Props) {
       {/* ── Approved-and-unpaid batch ── */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Approved, Unpaid</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground ">Approved, Unpaid</h3>
           {someChecked && (
             <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={markSelectedPaid} disabled={markingPaid}>
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -148,7 +148,7 @@ export default function APAgingTab({ projectId }: Props) {
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {AGING_BUCKETS.map((b) => (
             <div key={b.label} className="rounded-lg border p-3">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">{b.label}</p>
+              <p className="text-xs text-muted-foreground ">{b.label}</p>
               <p className={cn("text-lg font-bold mt-1", (b.label === "61-90" || b.label === "90+") && bucketTotals[b.label] > 0 && "text-destructive")}>
                 {fmtDecimal(bucketTotals[b.label])}
               </p>

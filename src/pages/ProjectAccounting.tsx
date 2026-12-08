@@ -14,9 +14,9 @@ export default function ProjectAccounting() {
     });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-xl font-semibold text-foreground">Project Accounting</h1>
+        <h1 className="text-2xl font-semibold text-foreground">Project Accounting</h1>
         <p className="text-sm text-muted-foreground">Draw status and invoices across every project.</p>
       </div>
       <Tabs value={tab} onValueChange={setTab}>

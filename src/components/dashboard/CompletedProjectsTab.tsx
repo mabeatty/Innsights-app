@@ -43,7 +43,7 @@ export default function CompletedProjectsTab({ groups, projectsWithAlerts }: { g
                     <td colSpan={SUMMARY_COLUMN_COUNT} className="bg-sidebar-accent py-2 px-3 text-left">
                       <div className="flex items-center gap-2">
                         <ChevronRight className={`h-3.5 w-3.5 text-sidebar-accent-foreground transition-transform duration-200 ${isCollapsed ? "" : "rotate-90"}`} />
-                        <span className="text-xs font-bold uppercase tracking-wider text-sidebar-accent-foreground">
+                        <span className="text-xs font-bold text-sidebar-accent-foreground">
                           {group.label} ({group.items.length})
                         </span>
                       </div>

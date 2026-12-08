@@ -238,7 +238,7 @@ export default function VendorDetail() {
                   <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">
                     {r.grain === "line"
                       ? <span>{money(r.unit_price)}<span className="text-xs font-normal text-muted-foreground">{r.unit ? ` /${r.unit}` : ""}</span></span>
-                      : <span>{money(r.gross_price)}<span className="ml-1 rounded bg-muted px-1 text-[10px] uppercase text-muted-foreground">program</span></span>}
+                      : <span>{money(r.gross_price)}<span className="ml-1 rounded bg-muted px-1 text-[10px] text-muted-foreground">program</span></span>}
                   </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">{r.project_label}</td>
                   <td className="px-3 py-2 whitespace-nowrap">

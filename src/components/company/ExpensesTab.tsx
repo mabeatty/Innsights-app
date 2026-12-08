@@ -114,7 +114,7 @@ export default function ExpensesTab() {
   return (
     <div className="space-y-6 pt-2">
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Expenses</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Expenses</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
           Company-wide expenses by category, {calendarYear1}–{calendarYear1 + 1}. Not broken out by project — no
           per-project expense data is loaded anywhere in the system. Actual figures only shown for closed months.

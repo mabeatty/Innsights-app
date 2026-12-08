@@ -191,7 +191,7 @@ export default function CapitalSubPage({ budgetTotal, debtTranches, addDebt, upd
     <div className="space-y-6 pt-2">
       {/* Cap Stack Summary */}
       <div className="rounded-lg border p-4 bg-card">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Cap Stack Summary</p>
+        <p className="text-xs font-medium text-muted-foreground mb-3">Cap Stack Summary</p>
         <div className="grid grid-cols-3 gap-4">
           <div>
             <p className="text-xs text-muted-foreground">Project Cost</p>

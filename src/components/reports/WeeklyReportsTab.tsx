@@ -743,7 +743,7 @@ export default function WeeklyReportsTab({ projectId, projectName, canEdit }: We
 
                             {/* Comments */}
                             <div className="space-y-3">
-                              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Comments</p>
+                              <p className="text-xs font-medium text-muted-foreground ">Comments</p>
                               {comments.length === 0 && <p className="text-xs text-muted-foreground">No comments yet.</p>}
                               {comments.map((c) => (
                                 <div key={c.id} className="text-sm space-y-0.5">

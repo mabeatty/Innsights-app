@@ -340,7 +340,7 @@ export default function Payments() {
                   ) : payments.map(p => (
                     <tr key={p.id} className="border-t hover:bg-muted/30">
                       <td className="px-3 py-2 font-medium">{p.payee_name}</td>
-                      <td className="px-3 py-2 text-xs uppercase text-muted-foreground">{p.payment_method}</td>
+                      <td className="px-3 py-2 text-xs text-muted-foreground">{p.payment_method}</td>
                       <td className="px-3 py-2 text-xs">{p.check_number ?? "—"}</td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">{acctName2(p.bank_account_id)}</td>
                       <td className="px-3 py-2 text-right font-semibold">{fmt(p.amount)}</td>

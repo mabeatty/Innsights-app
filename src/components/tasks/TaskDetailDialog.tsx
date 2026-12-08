@@ -132,7 +132,7 @@ export default function TaskDetailDialog({ taskId, organizationId, onClose, onOp
               )}
 
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Description</p>
+                <p className="text-xs font-medium text-muted-foreground mb-1">Description</p>
                 <Textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -144,7 +144,7 @@ export default function TaskDetailDialog({ taskId, organizationId, onClose, onOp
 
               {detail.dependencies.length > 0 && (
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1.5">Dependencies</p>
+                  <p className="text-xs font-medium text-muted-foreground mb-1.5">Dependencies</p>
                   <div className="space-y-1">
                     {detail.dependencies.map((dep) => (
                       <button
@@ -175,7 +175,7 @@ export default function TaskDetailDialog({ taskId, organizationId, onClose, onOp
 
               {detail.subtasks.length > 0 && (
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1.5">
+                  <p className="text-xs font-medium text-muted-foreground mb-1.5">
                     Subtasks ({detail.subtasks.length})
                   </p>
                   <div className="space-y-1">

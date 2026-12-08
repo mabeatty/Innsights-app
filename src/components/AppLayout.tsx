@@ -15,7 +15,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <DashboardHeaderInline />
             <NotificationBell />
           </header>
-          <main className="flex-1 p-6 overflow-y-auto overflow-x-hidden min-w-0">
+          <main className="flex-1 p-6 md:px-10 md:py-8 overflow-y-auto overflow-x-hidden min-w-0">
             {children}
           </main>
         </div>

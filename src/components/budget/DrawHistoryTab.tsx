@@ -286,7 +286,7 @@ export default function DrawHistoryTab({ projectId, projectName, draws, onRefres
           {snapshot && (
             <div className="space-y-6">
               <div>
-                <h4 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-2">G702 Summary</h4>
+                <h4 className="text-sm font-semibold text-muted-foreground mb-2">G702 Summary</h4>
                 <div className="space-y-0 border rounded-lg p-4">
                   {Object.entries(snapshotG702).map(([label, value]) => (
                     <div key={label} className="flex items-center justify-between py-1.5 border-b last:border-b-0">
@@ -297,7 +297,7 @@ export default function DrawHistoryTab({ projectId, projectName, draws, onRefres
                 </div>
               </div>
               <div>
-                <h4 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-2">G703 Schedule of Values</h4>
+                <h4 className="text-sm font-semibold text-muted-foreground mb-2">G703 Schedule of Values</h4>
                 <div className="rounded-lg border overflow-auto">
                   <table className="w-full text-sm min-w-[800px]">
                     <thead>

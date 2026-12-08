@@ -197,7 +197,7 @@ export function ProjectApprovers({ projectId }: Props) {
 
   return (
     <section className="space-y-4">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Invoice Approvers</h3>
+      <h3 className="text-sm font-semibold text-muted-foreground">Invoice Approvers</h3>
       <p className="text-xs text-muted-foreground -mt-2">
         Invoices for this project route to the Project Manager and Project Lead below — both review and
         approve before a transaction becomes formal for the AIA.

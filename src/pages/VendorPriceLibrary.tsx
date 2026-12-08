@@ -116,7 +116,7 @@ export default function VendorPriceLibrary() {
 
   const priceCell = (r: Rec) => r.grain === "line"
     ? <span>{money(r.unit_price)}<span className="text-xs font-normal text-muted-foreground">{r.unit ? ` /${r.unit}` : ""}</span></span>
-    : <span>{money(r.gross_price)}<span className="ml-1 rounded bg-muted px-1 text-[10px] uppercase text-muted-foreground">program</span></span>;
+    : <span>{money(r.gross_price)}<span className="ml-1 rounded bg-muted px-1 text-[10px] text-muted-foreground">program</span></span>;
 
   // Exports whatever is currently on screen — i.e. itemRows/vendorRows after
   // the active search, brand, and project filters — not the whole table.

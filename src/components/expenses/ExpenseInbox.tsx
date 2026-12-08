@@ -265,7 +265,7 @@ export default function ExpenseInbox({ onTransactionSaved }: ExpenseInboxProps =
 
   const TransactionTable = ({ transactions, title }: { transactions: PlaidTransaction[]; title?: string }) => (
     <div className="space-y-2">
-      {title && <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</h3>}
+      {title && <h3 className="text-sm font-medium text-muted-foreground ">{title}</h3>}
       {transactions.length === 0 ? (
         <div className="text-center py-8 text-muted-foreground">
           <p className="text-sm">No transactions.</p>

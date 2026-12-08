@@ -92,7 +92,7 @@ export default function ComparisonView({ projectId, bidItems, quotesForItem, adj
                 <div key={vq.id} className={`rounded-lg border p-3 space-y-2 ${isLowest ? "border-green-500/50 bg-green-500/5" : isHighest ? "border-red-500/50 bg-red-500/5" : ""}`}>
                   <p className="text-xs font-medium text-muted-foreground truncate">{vq.vendor_name}</p>
                   <p className={`text-xl font-bold ${isLowest ? "text-green-600" : isHighest ? "text-red-600" : ""}`}>{fmt(lvl)}</p>
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Normalized Price</p>
+                  <p className="text-[10px] text-muted-foreground ">Normalized Price</p>
                   <div className="flex flex-wrap gap-1 pt-1">
                     {ADJUSTMENT_CATEGORIES.map((cat) => {
                       const net = categoryNet(adj, cat);

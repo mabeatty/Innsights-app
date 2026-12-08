@@ -22,7 +22,7 @@ export default function TodoPanel({ isConnected = false }: Props) {
     return (
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4" />
             To-Do
           </CardTitle>
@@ -40,7 +40,7 @@ export default function TodoPanel({ isConnected = false }: Props) {
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4" />
             To-Do
           </CardTitle>

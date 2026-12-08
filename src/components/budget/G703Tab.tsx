@@ -150,7 +150,7 @@ export default function G703Tab({
   const renderSection = (title: string, rows: typeof allRows, startIndex: number) => (
     <tbody>
       <tr className="bg-muted/30">
-        <td colSpan={12} className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</td>
+        <td colSpan={12} className="px-3 py-2 text-xs font-semibold text-muted-foreground">{title}</td>
       </tr>
       {rows.map((r, i) => (
         <tr key={r.div.id} className="border-t hover:bg-muted/20 transition-colors">

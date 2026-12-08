@@ -335,7 +335,7 @@ export default function OACMeetingsTab({ projectId, projectName, canEdit }: Prop
     <div className="space-y-4 pt-2">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">OAC Meetings</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">OAC Meetings</h2>
           <p className="text-xs text-muted-foreground mt-0.5">Owner-Architect-Contractor meeting recap PDFs for {projectName || "this project"}.</p>
         </div>
         {canEdit && (
@@ -440,7 +440,7 @@ export default function OACMeetingsTab({ projectId, projectName, canEdit }: Prop
                           {expandedId === m.id && (
                             <div className="border-t px-4 py-4 space-y-4 bg-muted/20">
                               <div className="space-y-3">
-                                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Comments</p>
+                                <p className="text-xs font-medium text-muted-foreground ">Comments</p>
                                 {comments.length === 0 && <p className="text-xs text-muted-foreground">No comments yet.</p>}
                                 {comments.map((c) => (
                                   <div key={c.id} className="text-sm space-y-0.5">

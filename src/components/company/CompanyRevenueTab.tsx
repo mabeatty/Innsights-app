@@ -65,7 +65,7 @@ export default function CompanyRevenueTab({ revenueType, title }: CompanyRevenue
   return (
     <div className="space-y-6 pt-2">
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
         <p className="text-xs text-muted-foreground mt-0.5">Real revenue by project, synced from QuickBooks.</p>
       </div>
 

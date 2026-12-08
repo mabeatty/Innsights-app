@@ -124,29 +124,29 @@ export default function BidLevelingReportDialog({ open, onOpenChange, bidItem, p
             </div>
 
             <section>
-              <h3 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-1">Executive Summary</h3>
+              <h3 className="font-semibold text-xs text-muted-foreground mb-1">Executive Summary</h3>
               <p>{report.executive_summary}</p>
             </section>
 
             <section>
-              <h3 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-1">Key Differences Between Bids</h3>
+              <h3 className="font-semibold text-xs text-muted-foreground mb-1">Key Differences Between Bids</h3>
               <ul className="list-disc pl-5 space-y-1">
                 {report.key_differences.map((d, i) => <li key={i}>{d}</li>)}
               </ul>
             </section>
 
             <section>
-              <h3 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-1">Leveling Summary</h3>
+              <h3 className="font-semibold text-xs text-muted-foreground mb-1">Leveling Summary</h3>
               <p>{report.leveling_summary}</p>
             </section>
 
             <section>
-              <h3 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-1">Considerations for the Team</h3>
+              <h3 className="font-semibold text-xs text-muted-foreground mb-1">Considerations for the Team</h3>
               <p>{report.considerations}</p>
             </section>
 
             <section>
-              <h3 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-1">Leveled Totals</h3>
+              <h3 className="font-semibold text-xs text-muted-foreground mb-1">Leveled Totals</h3>
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b text-left text-muted-foreground">

@@ -6,7 +6,8 @@
 
 @layer base {
   /* Witness Investment brand (guide v3): brand green, deep ink, off-white,
-     warm hairlines, square corners, Inter throughout. */
+     warm hairlines, Inter throughout. Corners are rounded in the app, unlike
+     print, to keep a screen used all day from feeling hard-edged. */
   :root {
     --background: 45 29% 97%;
     --foreground: 0 0% 10%;
@@ -37,7 +38,7 @@
     --ring: 167 33% 24%;
 
     --heading: 169 34% 15%;
-    --radius: 0px;
+    --radius: 0.5rem;
 
     --sidebar-background: 167 33% 24%;
     --sidebar-foreground: 45 29% 94%;
@@ -115,11 +116,11 @@
 @layer components {
   .table-dense th,
   .table-dense td {
-    @apply px-3 py-2 text-sm;
+    @apply px-4 py-3 text-sm;
   }
 
   .table-dense th {
-    @apply font-bold text-muted-foreground uppercase text-[11px] tracking-[0.08em];
+    @apply font-medium text-muted-foreground text-xs;
   }
 }
 

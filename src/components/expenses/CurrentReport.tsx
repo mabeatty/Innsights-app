@@ -312,7 +312,7 @@ export default function CurrentReport({ refreshKey }: CurrentReportProps = {}) {
           {/* Company Expenses */}
           {companyTxns.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Company Expenses</h3>
+              <h3 className="text-sm font-medium text-muted-foreground ">Company Expenses</h3>
               <div className="rounded-lg border overflow-auto bg-card">
                 <table className="w-full text-sm">
                   <thead>
@@ -343,7 +343,7 @@ export default function CurrentReport({ refreshKey }: CurrentReportProps = {}) {
           {/* Project Expenses grouped by project */}
           {Object.entries(projectGroups).map(([projId, txns]) => (
             <div key={projId} className="space-y-2">
-              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+              <h3 className="text-sm font-medium text-muted-foreground ">
                 Project: {projectNames[projId] || "Unknown Project"}
               </h3>
               <div className="rounded-lg border overflow-auto bg-card">

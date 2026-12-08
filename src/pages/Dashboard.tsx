@@ -247,9 +247,9 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-foreground">Projects</h1>
+        <h1 className="text-2xl font-semibold text-foreground">Projects</h1>
         {!isConsultant && accessLevel !== "view" && (
           <Button asChild>
             <Link to="/new-project">
@@ -285,19 +285,19 @@ export default function Dashboard() {
               {typeGroups.map((typeGroup, groupIdx) => {
                 const typeCollapsed = collapsedTypes.has(typeGroup.label);
                 return (
-                  <div key={typeGroup.label} className="border rounded-md overflow-hidden bg-card">
+                  <div key={typeGroup.label} className="border rounded-lg overflow-hidden bg-card">
                     <table className="w-full table-dense" style={{ tableLayout: 'fixed' }}>
                       <SummaryColGroup />
                       {groupIdx === 0 && <SummaryHead />}
-                      <tbody className="divide-y">
+                      <tbody className="divide-y divide-border/60">
                         <tr
                           className="cursor-pointer select-none"
                           onClick={() => toggleType(typeGroup.label)}
                         >
-                          <td colSpan={6} className="bg-sidebar-accent py-2 px-3 text-left">
+                          <td colSpan={6} className="!pt-5 !pb-2 text-left">
                             <div className="flex items-center gap-2">
-                              <ChevronRight className={`h-3.5 w-3.5 text-sidebar-accent-foreground transition-transform duration-200 ${typeCollapsed ? "" : "rotate-90"}`} />
-                              <span className="text-xs font-bold uppercase tracking-wider text-sidebar-accent-foreground">
+                              <ChevronRight className={`h-3.5 w-3.5 text-primary transition-transform duration-200 ${typeCollapsed ? "" : "rotate-90"}`} />
+                              <span className="text-sm font-semibold text-primary">
                                 {typeGroup.label} ({typeGroup.total})
                               </span>
                             </div>
@@ -313,10 +313,10 @@ export default function Dashboard() {
                                 className="cursor-pointer select-none"
                                 onClick={() => toggleStatus(statusKey)}
                               >
-                                <td colSpan={6} className="bg-muted py-1.5 px-6 text-left">
+                                <td colSpan={6} className="!py-2 !px-6 text-left">
                                   <div className="flex items-center gap-2">
                                     <ChevronRight className={`h-3 w-3 text-muted-foreground transition-transform duration-200 ${statusCollapsed ? "" : "rotate-90"}`} />
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                    <span className="text-xs font-semibold text-muted-foreground">
                                       {group.status} ({group.items.length})
                                     </span>
                                   </div>

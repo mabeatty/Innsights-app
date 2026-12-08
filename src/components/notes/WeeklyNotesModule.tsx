@@ -357,7 +357,7 @@ export default function WeeklyNotesModule({ projectId }: Props) {
               return (
                 <div key={field.key}>
                   <div className="flex items-center justify-between mb-1">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{field.label}</p>
+                    <p className="text-xs font-semibold text-muted-foreground ">{field.label}</p>
                     <div className="flex items-center gap-2">
                       {field.key === "this_week" && (
                         <Button

@@ -303,7 +303,7 @@ export default function InvestorCapitalCallTracker({ projectId, positions, reloa
       {/* Progress Card */}
       <div className="rounded-lg border p-4 bg-card">
         <div className="flex items-center justify-between mb-2">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Capital Call Progress</h3>
+          <h3 className="text-sm font-semibold text-muted-foreground ">Capital Call Progress</h3>
           <span className="text-sm font-semibold text-foreground">{pctCalled.toFixed(1)}% Called</span>
         </div>
         <Progress value={pctCalled} className="h-3" />
@@ -324,7 +324,7 @@ export default function InvestorCapitalCallTracker({ projectId, positions, reloa
 
       {/* Actions */}
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+        <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
           <Users className="h-4 w-4" /> Investor Positions
         </h2>
         <div className="flex gap-2">

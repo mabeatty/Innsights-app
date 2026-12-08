@@ -352,7 +352,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
             {invoice && <Badge className={statusBadgeClasses(invoice.status)} variant="outline">{invoice.status}</Badge>}
             {invoice?.source === "email" && <Badge variant="outline" className="gap-1 text-[10px]"><Mail className="h-2.5 w-2.5" />Via Email</Badge>}
             {invoice?.tax_exempt && (
-              <Badge variant="outline" className="gap-1 text-[10px] border-2 border-emerald-600 text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wide -rotate-3">
+              <Badge variant="outline" className="gap-1 text-[10px] border-2 border-emerald-600 text-emerald-700 dark:text-emerald-400 font-bold -rotate-3">
                 <Stamp className="h-2.5 w-2.5" /> Tax Exempt
               </Badge>
             )}

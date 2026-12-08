@@ -147,7 +147,7 @@ export default function AccountBalanceSection({ projectId, plaidAccountId, compa
         <CardContent className="pt-4 pb-3 px-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">
+              <p className="text-xs text-muted-foreground ">
                 {account.institution_name}{account.mask ? ` ••${account.mask}` : ""}
               </p>
               <p className="text-2xl font-bold mt-1">{balance !== null ? fmtCurrency(balance) : "—"}</p>
@@ -171,7 +171,7 @@ export default function AccountBalanceSection({ projectId, plaidAccountId, compa
         <CardContent className="pt-5 pb-4">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+              <p className="text-xs text-muted-foreground mb-1">
                 {account.institution_name} — {account.name}
                 {account.mask ? ` (••${account.mask})` : ""}
               </p>

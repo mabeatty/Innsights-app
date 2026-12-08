@@ -530,7 +530,7 @@ export default function TakeoffView() {
       {/* ── Room Matrix Setup ── */}
       {setupLoaded && roomTypes.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          <h2 className="text-sm font-semibold text-muted-foreground">
             Room Matrix
           </h2>
           <div className="space-y-2">
@@ -598,7 +598,7 @@ export default function TakeoffView() {
       {setupLoaded && publicAreaTypes.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            <h2 className="text-sm font-semibold text-muted-foreground">
               Public Areas
             </h2>
             <Button
@@ -644,7 +644,7 @@ export default function TakeoffView() {
       {/* ── Takeoff Versions List ── */}
       {versions.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          <h2 className="text-sm font-semibold text-muted-foreground">
             Takeoff Versions
           </h2>
           <div className="space-y-2">
@@ -706,7 +706,7 @@ export default function TakeoffView() {
           {/* ── Guestroom FF&E (aggregated by item, grouped by category) ── */}
           {aggGuestroomItems.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+              <h2 className="text-sm font-semibold text-muted-foreground">
                 Guestroom FF&amp;E
               </h2>
               <div className="border rounded-md overflow-hidden bg-card">
@@ -723,7 +723,7 @@ export default function TakeoffView() {
                     {Array.from(guestroomByCategory.entries()).map(([category, items]) => (
                       <tbody key={category}>
                         <tr className="bg-muted/30">
-                          <td colSpan={4} className="font-medium text-xs uppercase tracking-wide text-muted-foreground py-1.5 px-3">
+                          <td colSpan={4} className="font-medium text-xs text-muted-foreground py-1.5 px-3">
                             {category}
                           </td>
                         </tr>
@@ -746,7 +746,7 @@ export default function TakeoffView() {
           {/* ── Public Area FF&E (aggregated by item, grouped by category) ── */}
           {aggPublicItems.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+              <h2 className="text-sm font-semibold text-muted-foreground">
                 Public Area FF&amp;E
               </h2>
               <div className="border rounded-md overflow-hidden bg-card">
@@ -763,7 +763,7 @@ export default function TakeoffView() {
                     {Array.from(publicByCategory.entries()).map(([category, items]) => (
                       <tbody key={category}>
                         <tr className="bg-muted/30">
-                          <td colSpan={4} className="font-medium text-xs uppercase tracking-wide text-muted-foreground py-1.5 px-3">
+                          <td colSpan={4} className="font-medium text-xs text-muted-foreground py-1.5 px-3">
                             {category}
                           </td>
                         </tr>

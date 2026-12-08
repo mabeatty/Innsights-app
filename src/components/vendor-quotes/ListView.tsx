@@ -140,7 +140,7 @@ export default function ListView({ projectId, bidItems, quotesForItem, adjustmen
                                 {isExpanded && (
                                   <div className="border-t bg-muted/10 px-4 py-3 space-y-3">
                                     <div className="flex items-center justify-between">
-                                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vendor Quotes</span>
+                                      <span className="text-xs font-semibold text-muted-foreground">Vendor Quotes</span>
                                       <Button size="sm" variant="outline" className="gap-1 text-xs" onClick={() => setQuoteDialog({ open: true, bidItemId: bi.id })}>
                                         <Plus className="h-3 w-3" /> Add Quote
                                       </Button>

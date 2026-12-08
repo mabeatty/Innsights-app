@@ -186,14 +186,14 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
         {summaryCards.map((c) => (
           <Card key={c.label}>
             <CardContent className="pt-4 pb-3 px-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">{c.label}</p>
+              <p className="text-xs text-muted-foreground ">{c.label}</p>
               <p className="text-lg font-bold mt-1">{c.value}</p>
             </CardContent>
           </Card>
         ))}
         <Card className="border-primary/30 bg-primary/5">
           <CardContent className="pt-4 pb-3 px-4">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider">Cost Per Key</p>
+            <p className="text-xs text-muted-foreground ">Cost Per Key</p>
             {costPerKey !== null ? (
               <>
                 <p className="text-lg font-bold mt-1 text-primary">{fmtDecimal(costPerKey)}</p>
@@ -211,7 +211,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
         {isPartner && (
           <Card className="lg:col-span-3">
             <CardContent className="pt-5">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+              <h3 className="text-sm font-semibold text-muted-foreground mb-3">
                 Cash & Payables
               </h3>
               <div className="flex flex-wrap gap-6 mb-4">
@@ -308,7 +308,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
 
         <Card className={isPartner ? "lg:col-span-2" : "lg:col-span-5"}>
           <CardContent className="pt-5">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+            <h3 className="text-sm font-semibold text-muted-foreground mb-3">
               Cost Breakdown
             </h3>
             <div className="rounded-lg border overflow-hidden">

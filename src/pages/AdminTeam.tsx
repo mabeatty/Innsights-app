@@ -321,7 +321,7 @@ export default function AdminTeam({ embedded }: { embedded?: boolean }) {
     if (projects.length === 0) return null;
     return (
       <div key={label} className="space-y-1">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{label}</p>
+        <p className="text-xs font-medium text-muted-foreground ">{label}</p>
         {projects.map((p) => (
           <label key={p.id} className="flex items-center gap-2 py-1 px-1 rounded hover:bg-muted/50 cursor-pointer">
             <Checkbox

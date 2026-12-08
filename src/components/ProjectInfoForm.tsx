@@ -167,13 +167,13 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
     <div className="space-y-8">
       {/* Entity Name */}
       <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Entity</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Entity</h3>
         <Field label="Entity Name" value={info.entity_name} onChange={v => update("entity_name", v)} placeholder="e.g. Ashland Hotel LLC" />
       </section>
 
       {/* Property Details */}
       <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Property Details</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Property Details</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Street Address" value={info.street_address} onChange={v => update("street_address", v)} className="sm:col-span-2" />
           <Field label="City" value={info.city} onChange={v => update("city", v)} />
@@ -199,7 +199,7 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
 
       {/* Project Details */}
       <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Project Details</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Project Details</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Project Status</Label>
@@ -238,7 +238,7 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
 
       {/* Contacts */}
       <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Contacts</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Contacts</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Owner Name" value={info.owner_name} onChange={v => update("owner_name", v)} />
           <Field label="Owner Email" value={info.owner_email} onChange={v => update("owner_email", v)} type="email" />
@@ -250,7 +250,7 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
 
       {/* Integrations */}
       <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Integrations</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">Integrations</h3>
         <Field label="ClickUp List ID" value={info.clickup_list_id} onChange={v => update("clickup_list_id", v)} placeholder="e.g. 901234567890" />
         <ProjectAccountField projectId={projectId} />
       </section>

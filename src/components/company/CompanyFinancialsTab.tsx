@@ -86,7 +86,7 @@ export default function CompanyFinancialsTab() {
     <div className="space-y-6 pt-2">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Company financials</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">Company financials</h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             {year} actual vs. budget · <span className="inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm bg-foreground/70" />actual</span>
             {" · "}

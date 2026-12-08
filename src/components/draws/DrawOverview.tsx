@@ -42,7 +42,7 @@ interface Project { id: string; name: string }
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="rounded-lg border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {aside}
       </div>
@@ -178,15 +178,15 @@ export default function DrawOverview() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       {/* All projects: where each current draw stands */}
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">
-              <th className="px-4 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Project</th>
-              {STAGES.map((s) => <th key={s.key} className="px-2 py-2 text-center text-[11px] font-bold uppercase tracking-[0.08em]">{s.label}</th>)}
-              <th className="px-4 py-2 text-right text-[11px] font-bold uppercase tracking-[0.08em]">Open flags</th>
+              <th className="px-4 py-2 text-left text-xs font-medium ">Project</th>
+              {STAGES.map((s) => <th key={s.key} className="px-2 py-2 text-center text-xs font-medium ">{s.label}</th>)}
+              <th className="px-4 py-2 text-right text-xs font-medium ">Open flags</th>
             </tr>
           </thead>
           <tbody>
@@ -314,10 +314,10 @@ export default function DrawOverview() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-xs text-muted-foreground">
-                        <th className="px-4 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Vendor</th>
-                        <th className="px-2 py-2 text-right text-[11px] font-bold uppercase tracking-[0.08em]">Amount</th>
-                        <th className="px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Draw {cycle.draw_number - 1} (prior)</th>
-                        <th className="px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em]">Draw {cycle.draw_number}</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium ">Vendor</th>
+                        <th className="px-2 py-2 text-right text-xs font-medium ">Amount</th>
+                        <th className="px-2 py-2 text-left text-xs font-medium ">Draw {cycle.draw_number - 1} (prior)</th>
+                        <th className="px-2 py-2 text-left text-xs font-medium ">Draw {cycle.draw_number}</th>
                         <th />
                       </tr>
                     </thead>

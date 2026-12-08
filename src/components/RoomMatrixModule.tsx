@@ -137,7 +137,7 @@ export default function RoomMatrixModule({ projectId, brandId, secondaryBrandId,
     <div className="space-y-4 pt-2">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Room Matrix</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">Room Matrix</h2>
           <p className="text-sm text-muted-foreground mt-1">
             Room and bathroom type mix by floor. The FF&E Takeoff tab reads this matrix (summed across floors) to
             generate quantities, and it feeds the Cost Per Key figure on the Executive Summary.

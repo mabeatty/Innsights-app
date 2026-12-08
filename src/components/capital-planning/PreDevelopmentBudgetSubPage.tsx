@@ -477,7 +477,7 @@ export default function PreDevelopmentBudgetSubPage({ projectId }: Props) {
   return (
     <div className="space-y-4 pt-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Pre-Development Budget</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Pre-Development Budget</h2>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" className="gap-1.5" onClick={handleExportXLS}>
             <FileSpreadsheet className="h-3.5 w-3.5" /> Export XLS

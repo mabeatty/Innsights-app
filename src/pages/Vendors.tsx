@@ -651,7 +651,7 @@ export default function Vendors() {
 
                 {detailVendor.contact_name && (
                   <div>
-                    <div className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Contact</div>
+                    <div className="text-muted-foreground text-xs mb-1">Contact</div>
                     <div>{detailVendor.contact_name}</div>
                   </div>
                 )}
@@ -669,19 +669,19 @@ export default function Vendors() {
                 )}
                 {detailVendor.markets && (
                   <div>
-                    <div className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Markets</div>
+                    <div className="text-muted-foreground text-xs mb-1">Markets</div>
                     <div>{detailVendor.markets}</div>
                   </div>
                 )}
                 {detailVendor.notes && (
                   <div>
-                    <div className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Notes</div>
+                    <div className="text-muted-foreground text-xs mb-1">Notes</div>
                     <div className="whitespace-pre-wrap">{detailVendor.notes}</div>
                   </div>
                 )}
 
                 <div>
-                  <div className="text-muted-foreground text-xs uppercase tracking-wide mb-2">Associated Projects</div>
+                  <div className="text-muted-foreground text-xs mb-2">Associated Projects</div>
                   {projects.length === 0 ? (
                     <div className="text-muted-foreground">No projects available.</div>
                   ) : (
