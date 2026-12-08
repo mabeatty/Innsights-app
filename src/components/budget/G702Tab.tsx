@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { BudgetRow, BudgetTransaction, fmtDecimal } from "./types";
+import { computeG702, unbudgetedTransactions } from "./g702";
 
 /* ── Stable sub-components defined OUTSIDE the main component ── */
 
@@ -66,46 +67,17 @@ interface Props {
   materialsStored: Record<string, number>;
   formData: G702FormData;
   onFormChange: (field: keyof G702FormData, value: string) => void;
+  netChangeOrders: number;
+  /** Last certificate minus drawn transactions (net); non-zero when the records disagree. */
+  ledgerDifference: number;
 }
 
-const APPROVED_STATUSES = new Set(["Approved", "Paid", "Deferred"]);
-
-export default function G702Tab({ budgetRows, transactions, materialsStored, formData, onFormChange }: Props) {
-  const approvedTxns = useMemo(
-    () => transactions.filter((t) => APPROVED_STATUSES.has(t.status)),
-    [transactions]
-  );
-
-  const changeOrders = useMemo(
-    () => transactions.filter((t) => t.transaction_type === "Change Order"),
-    [transactions]
-  );
-
-  // ── Calculations ──
-  const originalContractSum = budgetRows.reduce((s, r) => s + Number(r.scheduled_value), 0);
-  const netChangeOrders = changeOrders
-    .filter((t) => t.status === "Approved" || t.status === "Paid")
-    .reduce((s, t) => s + Number(t.amount), 0);
-  const contractSumToDate = originalContractSum + netChangeOrders;
-
-  const totalMaterials = Object.values(materialsStored).reduce((s, v) => s + v, 0);
-
-  // Work completed from prior draws
-  const totalPreviousWork = approvedTxns
-    .filter((t) => t.draw_id != null)
-    .reduce((s, t) => s + Number(t.amount), 0);
-
-  // Work completed this period (unassigned)
-  const totalThisPeriod = approvedTxns
-    .filter((t) => t.draw_id == null)
-    .reduce((s, t) => s + Number(t.amount), 0);
-
-  const totalCompletedStored = totalPreviousWork + totalThisPeriod + totalMaterials;
-
-  const prevCertificates = Number(formData.previousCertificates) || 0;
-  const currentPaymentDue = totalCompletedStored - prevCertificates;
-  const balanceToFinish = contractSumToDate - totalCompletedStored;
-  const pctComplete = contractSumToDate > 0 ? (totalCompletedStored / contractSumToDate) * 100 : 0;
+export default function G702Tab({ budgetRows, transactions, materialsStored, formData, onFormChange, netChangeOrders, ledgerDifference }: Props) {
+  const g = computeG702({
+    budgetRows, transactions, materialsStored, netChangeOrders,
+    previousCertificates: Number(formData.previousCertificates) || 0,
+  });
+  const unbudgeted = useMemo(() => unbudgetedTransactions(budgetRows, transactions), [budgetRows, transactions]);
 
   return (
     <div className="space-y-5 pt-2">
@@ -145,29 +117,48 @@ export default function G702Tab({ budgetRows, transactions, materialsStored, for
           <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">
             Contractor's Application for Payment
           </h3>
+          {(ledgerDifference !== 0 || unbudgeted.count > 0) && (
+            <div role="alert" className="mb-4 space-y-1 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs">
+              <p className="font-semibold">Check before submitting</p>
+              {ledgerDifference !== 0 && (
+                <p>
+                  The last draw certified {fmtDecimal(Math.abs(ledgerDifference))} {ledgerDifference > 0 ? "more" : "less"} than
+                  the transactions assigned to past draws add up to. This difference flows into line 8.
+                </p>
+              )}
+              {unbudgeted.count > 0 && (
+                <p>
+                  {fmtDecimal(unbudgeted.amount)} across {unbudgeted.count} transaction{unbudgeted.count === 1 ? "" : "s"} is coded to
+                  divisions not in the budget ({unbudgeted.divisions.join(", ")}). It counts here but is missing from the G703.
+                </p>
+              )}
+            </div>
+          )}
           <div className="space-y-0">
-            <SummaryLine number="1." label="Original Contract Sum" value={fmtDecimal(originalContractSum)} />
-            <SummaryLine number="2." label="Net Change by Change Orders" value={fmtDecimal(netChangeOrders)} />
-            <SummaryLine number="3." label="Contract Sum to Date (Line 1 ± 2)" value={fmtDecimal(contractSumToDate)} bold />
-            <SummaryLine number="4." label="Total Completed & Stored to Date" value={fmtDecimal(totalCompletedStored)} />
+            <SummaryLine number="1." label="Original Contract Sum" value={fmtDecimal(g.originalContractSum)} />
+            <SummaryLine number="2." label="Net Change by Change Orders" value={fmtDecimal(g.netChangeOrders)} />
+            <SummaryLine number="3." label="Contract Sum to Date (Line 1 ± 2)" value={fmtDecimal(g.contractSumToDate)} bold />
+            <SummaryLine number="4." label="Total Completed & Stored to Date" value={fmtDecimal(g.totalCompletedStored)} />
+            <SummaryLine number="5." label="Retainage" value={fmtDecimal(g.retainage)} />
+            <SummaryLine number="6." label="Total Earned Less Retainage (Line 4 − 5)" value={fmtDecimal(g.totalEarnedLessRetainage)} />
 
             <Separator className="my-1" />
 
-            <SummaryLine number="5." label="Less Previous Certificates for Payment" value={fmtDecimal(prevCertificates)} />
-            <SummaryLine number="6." label="Current Payment Due" value={fmtDecimal(currentPaymentDue)} bold />
-            <SummaryLine number="7." label="Balance to Finish" value={fmtDecimal(balanceToFinish)} />
+            <SummaryLine number="7." label="Less Previous Certificates for Payment" value={fmtDecimal(g.previousCertificates)} />
+            <SummaryLine number="8." label="Current Payment Due (Line 6 − 7)" value={fmtDecimal(g.currentPaymentDue)} bold />
+            <SummaryLine number="9." label="Balance to Finish, Including Retainage (Line 3 − 6)" value={fmtDecimal(g.balanceToFinish)} />
           </div>
 
           {/* Progress bar */}
           <div className="mt-5 space-y-1.5">
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Completed — {pctComplete.toFixed(1)}%</span>
-              <span>Remaining — {(100 - pctComplete).toFixed(1)}%</span>
+              <span>Completed — {g.pctComplete.toFixed(1)}%</span>
+              <span>Remaining — {(100 - g.pctComplete).toFixed(1)}%</span>
             </div>
             <div className="relative h-2.5 w-full rounded-full bg-secondary overflow-hidden">
               <div
                 className="absolute inset-y-0 left-0 bg-primary rounded-full transition-all"
-                style={{ width: `${Math.min(pctComplete, 100)}%` }}
+                style={{ width: `${Math.min(g.pctComplete, 100)}%` }}
               />
             </div>
           </div>

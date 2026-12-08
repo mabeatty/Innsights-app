@@ -8,6 +8,7 @@ import DatePickerInput from "@/components/ui/date-picker-input";
 import { format } from "date-fns";
 import { BudgetRow, BudgetTransaction, fmt, fmtDecimal } from "./types";
 import { exportScheduleOfValuesPDF, exportScheduleOfValuesXLSX } from "./exportScheduleOfValues";
+import { makeDivisionMatcher } from "./g702";
 
 function CurrencyInput({
   value, onChange, onBlur, rowIndex, colIndex,
@@ -100,8 +101,10 @@ export default function G703Tab({
     [transactions]
   );
 
+  const matchDivision = makeDivisionMatcher(budgetRows);
+
   const buildRow = (div: BudgetRow) => {
-    const divTxns = approvedTxns.filter((t) => t.division_number === div.division_number);
+    const divTxns = approvedTxns.filter((t) => matchDivision(t.division_number) === div.division_number);
     // "Previous" = already claimed by an earlier closed draw (draw_id set,
     // written only when that draw was closed — see EditDrawTransactionsDialog
     // and ProjectAccountingModule's draw-closing flow). "This Period" =

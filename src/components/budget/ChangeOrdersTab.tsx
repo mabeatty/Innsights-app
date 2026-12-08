@@ -17,6 +17,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { BudgetRow, ALL_DIVISIONS, fmt, Contract } from "./types";
+import { changeOrderBudgetUpdates } from "./g702";
 
 const CO_STATUSES = ["Proposed", "Under Review", "Approved", "Rejected"] as const;
 
@@ -160,16 +161,13 @@ export default function ChangeOrdersTab({ projectId, budgetRows, onBudgetReload 
     setDialogOpen(true);
   };
 
-  const applyBudgetAdjustment = async (divisionNumber: string, amount: number) => {
-    const budgetRow = budgetRows.find(r => r.division_number === divisionNumber);
-    if (!budgetRow) return;
-    const newValue = Number(budgetRow.scheduled_value) + amount;
-    const { error } = await supabase
-      .from("project_budget")
-      .update({ scheduled_value: newValue })
-      .eq("id", budgetRow.id);
-    if (error) toast.error("Failed to update budget.");
-    else onBudgetReload();
+  const applyBudgetAdjustments = async (changes: { division: string; amount: number }[]) => {
+    const updates = changeOrderBudgetUpdates(budgetRows, changes);
+    for (const { id, scheduled_value } of updates) {
+      const { error } = await supabase.from("project_budget").update({ scheduled_value }).eq("id", id);
+      if (error) throw new Error("Failed to update budget.");
+    }
+    if (updates.length > 0) onBudgetReload();
   };
 
   // Save (upsert) the CO's schedule-impact rows, and — only when the CO is
@@ -213,21 +211,11 @@ export default function ChangeOrdersTab({ projectId, budgetRows, onBudgetReload 
       const oldCO = editingId ? changeOrders.find(co => co.id === editingId) : null;
 
       if (editingId && oldCO) {
-        // If status was Approved and is changing away, reverse adjustment
-        if (oldCO.status === "Approved" && formStatus !== "Approved") {
-          await applyBudgetAdjustment(oldCO.division_number, -Number(oldCO.amount));
-        }
-        // If status was Approved and staying Approved but amount/division changed
-        if (oldCO.status === "Approved" && formStatus === "Approved") {
-          // Reverse old
-          await applyBudgetAdjustment(oldCO.division_number, -Number(oldCO.amount));
-          // Apply new
-          await applyBudgetAdjustment(formDivision, formAmount);
-        }
-        // If status is changing TO Approved
-        if (oldCO.status !== "Approved" && formStatus === "Approved") {
-          await applyBudgetAdjustment(formDivision, formAmount);
-        }
+        // Take the old approved amount off, put the new approved amount on.
+        const changes: { division: string; amount: number }[] = [];
+        if (oldCO.status === "Approved") changes.push({ division: oldCO.division_number, amount: -Number(oldCO.amount) });
+        if (formStatus === "Approved") changes.push({ division: formDivision, amount: formAmount });
+        await applyBudgetAdjustments(changes);
 
         const { error } = await supabase
           .from("change_orders")
@@ -249,7 +237,7 @@ export default function ChangeOrdersTab({ projectId, budgetRows, onBudgetReload 
       } else {
         // New change order
         if (formStatus === "Approved") {
-          await applyBudgetAdjustment(formDivision, formAmount);
+          await applyBudgetAdjustments([{ division: formDivision, amount: formAmount }]);
         }
 
         const { data: newCO, error } = await supabase
@@ -289,7 +277,7 @@ export default function ChangeOrdersTab({ projectId, budgetRows, onBudgetReload 
     try {
       // If approved, reverse the budget adjustment
       if (deleteTarget.status === "Approved") {
-        await applyBudgetAdjustment(deleteTarget.division_number, -Number(deleteTarget.amount));
+        await applyBudgetAdjustments([{ division: deleteTarget.division_number, amount: -Number(deleteTarget.amount) }]);
       }
       const { error } = await supabase
         .from("change_orders")

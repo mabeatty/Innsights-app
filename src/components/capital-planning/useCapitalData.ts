@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -21,7 +22,7 @@ export function useCapitalData(projectId: string) {
       supabase.from("capital_investors").select("*").eq("project_id", projectId).order("created_at"),
       supabase.from("capital_cash_flow").select("*").eq("project_id", projectId).order("month_year"),
       supabase.from("project_budget").select("scheduled_value").eq("project_id", projectId),
-      supabase.from("budget_transactions").select("date, amount, status").eq("project_id", projectId),
+      fetchAllRows(() => supabase.from("budget_transactions").select("date, amount, status").eq("project_id", projectId).order("id")),
       supabase.from("investor_positions").select("*").eq("project_id", projectId).order("investing_entity") as any,
     ]);
 

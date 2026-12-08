@@ -1,3 +1,5 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { withCurrentPaymentDue } from "./g702";
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -196,11 +198,12 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
   }, [projectId]);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows(() => supabase
       .from("budget_transactions")
       .select("*, invoices(id, status)")
       .eq("project_id", projectId)
-      .order("date", { ascending: false });
+      .order("date", { ascending: false })
+      .order("id"));
     if (error) toast.error("Failed to load transactions.");
     else {
       const txns = (data ?? []) as BudgetTransaction[];
@@ -390,10 +393,7 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
 
     // Update snapshot_json with recalculated values
     const existingSnapshot = draw.snapshot_json ?? {};
-    const updatedG702 = {
-      ...existingSnapshot.g702,
-      "8. Current Payment Due": totalAmount - totalRetainage,
-    };
+    const updatedG702 = withCurrentPaymentDue(existingSnapshot.g702, totalAmount - totalRetainage);
 
     await (supabase as any)
       .from("draw_history")

@@ -20,6 +20,7 @@ import ChangeOrdersTab from "@/components/budget/ChangeOrdersTab";
 import { exportBudgetPDF } from "@/components/budget/exportPDF";
 import { useAIAExport } from "@/components/budget/useAIAExport";
 import { forDrawDocuments, summarizeCurrentDraw } from "@/components/budget/drawHold";
+import { computeG702, makeDivisionMatcher, previousCertificates } from "@/components/budget/g702";
 
 interface Props {
   projectId: string;
@@ -85,24 +86,6 @@ export default function ProjectAccountingModule({
     }));
   }, [projectInfo, projectName]);
 
-  // Sync draws into form
-  useEffect(() => {
-    const appNo = String((draws?.length ?? 0) + 1);
-    let prevCerts = "0";
-    if (draws && draws.length > 0) {
-      const sorted = [...draws].sort((a, b) => b.draw_number - a.draw_number);
-      const lastDraw = sorted[0];
-      if (lastDraw?.snapshot_json) {
-        const snapshot = typeof lastDraw.snapshot_json === "string"
-          ? JSON.parse(lastDraw.snapshot_json)
-          : lastDraw.snapshot_json;
-        const line6 = snapshot?.g702?.["6. Total Earned Less Retainage"];
-        if (typeof line6 === "number") prevCerts = String(Math.round(line6 * 100) / 100);
-      }
-    }
-    setG702Form(prev => ({ ...prev, applicationNo: appNo, previousCertificates: prevCerts }));
-  }, [draws]);
-
   const handleG702FormChange = useCallback((field: keyof G702FormData, value: string) => {
     setG702Form(prev => ({ ...prev, [field]: value }));
   }, []);
@@ -112,7 +95,6 @@ export default function ProjectAccountingModule({
   // costs, so budget views keep the full list — but the draw documents (G702, G703,
   // exports, Close Draw) are built without them.
   const drawTransactions = useMemo(() => forDrawDocuments(transactions), [transactions]);
-  const { exporting, handleExportAIA } = useAIAExport(budgetRows, drawTransactions, g702Form);
 
   /* ── Draw History ── */
   const loadDraws = useCallback(async () => {
@@ -127,6 +109,32 @@ export default function ProjectAccountingModule({
   useEffect(() => { loadDraws(); }, [loadDraws]);
 
   const nextDrawNumber = draws.length > 0 ? Math.max(...draws.map((d) => d.draw_number)) + 1 : 1;
+
+  const priorCerts = useMemo(() => previousCertificates(draws, drawTransactions), [draws, drawTransactions]);
+
+  // Application number follows draw numbering (some projects start at Draw #0).
+  useEffect(() => {
+    setG702Form(prev => ({ ...prev, applicationNo: String(nextDrawNumber) }));
+  }, [nextDrawNumber]);
+  useEffect(() => {
+    setG702Form(prev => ({ ...prev, previousCertificates: String(priorCerts.amount) }));
+  }, [priorCerts.amount]);
+
+  // Reloads when the budget does, since approving a change order edits the budget.
+  const [netChangeOrders, setNetChangeOrders] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await (supabase as any)
+        .from("change_orders").select("amount").eq("project_id", projectId).eq("status", "Approved");
+      if (cancelled) return;
+      if (error) { toast.error("Failed to load change orders — G702 line 2 may be wrong."); return; }
+      setNetChangeOrders((data ?? []).reduce((s: number, c: any) => s + Number(c.amount), 0));
+    })();
+    return () => { cancelled = true; };
+  }, [projectId, budgetRows]);
+
+  const { exporting, handleExportAIA } = useAIAExport(budgetRows, drawTransactions, g702Form, { materialsStored, netChangeOrders });
 
   const approvedTxns = useMemo(
     () => drawTransactions.filter((t) => t.status === "Approved" || t.status === "Paid" || t.status === "Deferred"),
@@ -147,8 +155,9 @@ export default function ProjectAccountingModule({
     setClosingDraw(true);
     try {
       const drawMonthDate = drawMonth + "-01";
+      const matchDivision = makeDivisionMatcher(budgetRows);
       const snapshotRows = budgetRows.map((div) => {
-        const divTxns = approvedTxns.filter((t) => t.division_number === div.division_number);
+        const divTxns = approvedTxns.filter((t) => matchDivision(t.division_number) === div.division_number);
         const previous = divTxns.filter((t) => t.draw_id != null).reduce((s, t) => s + Number(t.amount), 0);
         const thisPeriod = divTxns.filter((t) => t.draw_id == null).reduce((s, t) => s + Number(t.amount), 0);
         const materials = materialsStored[div.division_number] ?? 0;
@@ -160,20 +169,23 @@ export default function ProjectAccountingModule({
         return { division_number: div.division_number, division_name: div.division_name, cost_type: div.cost_type, scheduled, previous, thisPeriod, materials, totalCompleted, pctComplete, balance, retainage };
       });
 
-      const totalScheduled = snapshotRows.reduce((s, r) => s + r.scheduled, 0);
-      const totalCompleted = snapshotRows.reduce((s, r) => s + r.totalCompleted, 0);
-      const totalRetainage = snapshotRows.reduce((s, r) => s + r.retainage, 0);
-      const totalThisPeriod = snapshotRows.reduce((s, r) => s + r.thisPeriod, 0);
-      const retainageThisPeriod = approvedTxns.filter((t) => t.draw_id == null).reduce((s, t) => s + Number(t.retainage_amount), 0);
-      const currentPaymentDue = totalThisPeriod - retainageThisPeriod;
+      const g702 = computeG702({
+        budgetRows, transactions: drawTransactions, materialsStored, netChangeOrders,
+        previousCertificates: priorCerts.amount,
+      });
+      const currentPaymentDue = g702.currentPaymentDue;
 
       const g702Snapshot = {
-        "1. Project Cost": totalScheduled,
-        "4. Total Completed & Stored to Date": totalCompleted,
-        "5. Retainage": totalRetainage,
-        "6. Total Earned Less Retainage": totalCompleted - totalRetainage,
+        "1. Project Cost": g702.originalContractSum,
+        "2. Net Change by Change Orders": g702.netChangeOrders,
+        "3. Contract Sum to Date": g702.contractSumToDate,
+        "4. Total Completed & Stored to Date": g702.totalCompletedStored,
+        "5. Retainage": g702.retainage,
+        "6. Total Earned Less Retainage": g702.totalEarnedLessRetainage,
+        "7. Less Previous Certificates": g702.previousCertificates,
         "8. Current Payment Due": currentPaymentDue,
-        "10. Percent Complete": totalScheduled > 0 ? `${((totalCompleted / totalScheduled) * 100).toFixed(1)}%` : "0%",
+        "9. Balance to Finish Including Retainage": g702.balanceToFinish,
+        "10. Percent Complete": `${g702.pctComplete.toFixed(1)}%`,
       };
 
       const { data: insertedDraw, error } = await (supabase as any).from("draw_history").insert({
@@ -251,6 +263,8 @@ export default function ProjectAccountingModule({
             materialsStored={materialsStored}
             formData={g702Form}
             onFormChange={handleG702FormChange}
+            netChangeOrders={netChangeOrders}
+            ledgerDifference={priorCerts.difference}
           />
         </TabsContent>
 
