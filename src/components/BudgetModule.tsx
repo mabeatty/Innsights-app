@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -60,11 +61,12 @@ export default function BudgetModule({ projectId, projectName, projectInfo, acti
   }, [projectId]);
 
   const loadTransactions = useCallback(async () => {
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows(() => supabase
       .from("budget_transactions")
       .select("*")
       .eq("project_id", projectId)
-      .order("transaction_number");
+      .order("transaction_number")
+      .order("id"));
     if (!error && data) {
       setTransactions(data as BudgetTransaction[]);
     }

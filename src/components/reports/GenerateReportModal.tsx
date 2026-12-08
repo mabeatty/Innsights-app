@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -89,7 +90,7 @@ export default function GenerateReportModal({
         { data: debtTranches },
       ] = await Promise.all([
         supabase.from("project_budget").select("division_number, division_name, scheduled_value, cost_type").eq("project_id", projectId).order("division_number"),
-        supabase.from("budget_transactions").select("division_number, amount, retainage_amount, status").eq("project_id", projectId),
+        fetchAllRows(() => supabase.from("budget_transactions").select("division_number, amount, retainage_amount, status").eq("project_id", projectId).order("id")),
         supabase.from("draw_history").select("draw_number, draw_month, total_amount, status").eq("project_id", projectId).order("draw_number"),
         supabase.from("weekly_reports").select("date_range_start, date_range_end, content").eq("project_id", projectId).gte("date_range_start", startDate).lte("date_range_end", endDate).order("date_range_start"),
         supabase.from("project_info").select("*").eq("project_id", projectId).maybeSingle(),

@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { withCurrentPaymentDue } from "./g702";
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -197,11 +198,12 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
   }, [projectId]);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows(() => supabase
       .from("budget_transactions")
       .select("*, invoices(id, status)")
       .eq("project_id", projectId)
-      .order("date", { ascending: false });
+      .order("date", { ascending: false })
+      .order("id"));
     if (error) toast.error("Failed to load transactions.");
     else {
       const txns = (data ?? []) as BudgetTransaction[];

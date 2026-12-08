@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -96,7 +97,7 @@ export default function ContractsModule({ projectId, projectName }: Props) {
       supabase.from("projects").select("organization_id").eq("id", projectId).single(),
       supabase.from("contracts").select("*").eq("project_id", projectId).order("contract_number", { ascending: true }),
       supabase.from("vendors").select("id, name").eq("project_id", projectId).order("name", { ascending: true }),
-      supabase.from("budget_transactions").select("contract_id, amount").eq("project_id", projectId).not("contract_id", "is", null),
+      fetchAllRows(() => supabase.from("budget_transactions").select("contract_id, amount").eq("project_id", projectId).not("contract_id", "is", null).order("id")),
       supabase.from("change_orders").select("contract_id, amount, status").eq("project_id", projectId).eq("status", "Approved").not("contract_id", "is", null),
     ]);
     if (projectRes.error) toast.error("Failed to load project.");

@@ -1,142 +1,89 @@
 import { useMemo, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { buildAiaWorkbook } from "./aiaWorkbook";
 import { toast } from "sonner";
 import { BudgetRow, BudgetTransaction, fmtDecimal } from "./types";
 import type { G702FormData } from "./G702Tab";
-import { APPROVED_STATUSES, makeDivisionMatcher } from "./g702";
-
-const DIV_TO_AIA_ITEM: Record<string, string> = {
-  "01": "1", "02": "2", "03": "3", "04": "4", "05": "5",
-  "06": "6", "07": "7", "08": "8", "09": "9", "10": "10",
-  "11": "11", "12": "12", "13": "13", "14": "14",
-  "21": "21", "22": "22", "23": "23", "26": "26", "28": "28",
-  "31": "31", "32": "32", "33": "33", HC: "HC",
-  "60": "60", "61": "61", "62": "62", "63": "63", "64": "64",
-  "65": "65", "66": "66", "67": "67", "68": "68", "69": "69",
-  "70": "70", "71": "71", "72": "72", "73": "73", "74": "74",
-  "75": "75", "76": "76", "77": "77", "78": "78", "79": "79", "80": "80",
-};
-
-// The template has one fixed row per code above, zero-padded below 10.
-const templateCode = (division: string) => (/^\d$/.test(division) ? `0${division}` : division);
-
-// The template's SUMIFS only read Detail rows 3–92.
-const DETAIL_ROW_LIMIT = 90;
+import { APPROVED_STATUSES, makeDivisionMatcher, unbudgetedTransactions } from "./g702";
 
 export function useAIAExport(
   budgetRows: BudgetRow[],
   transactions: BudgetTransaction[],
   formData: G702FormData,
+  { materialsStored, netChangeOrders }: { materialsStored: Record<string, number>; netChangeOrders: number },
 ) {
   const [exporting, setExporting] = useState(false);
 
-  const divisionExportRows = useMemo(() => {
-    const txByDiv = new Map<string, BudgetTransaction[]>();
+  const lines = useMemo(() => {
     const matchDivision = makeDivisionMatcher(budgetRows);
+    const byLine = new Map<string, BudgetTransaction[]>();
     for (const txn of transactions) {
       if (!APPROVED_STATUSES.has(txn.status)) continue;
       const line = matchDivision(txn.division_number);
       if (line === null) continue;
-      const list = txByDiv.get(line) ?? [];
-      list.push(txn);
-      txByDiv.set(line, list);
+      byLine.set(line, [...(byLine.get(line) ?? []), txn]);
     }
+    const total = (xs: BudgetTransaction[], f: (t: BudgetTransaction) => number) => xs.reduce((s, t) => s + f(t), 0);
     return budgetRows.map((row) => {
-      const divTxns = txByDiv.get(row.division_number) ?? [];
+      const txns = byLine.get(row.division_number) ?? [];
       return {
-        divisionNumber: templateCode(row.division_number),
-        scheduledValue: row.scheduled_value,
-        previousApplication: divTxns.filter((t) => t.draw_id != null).reduce((s, t) => s + Number(t.amount), 0),
-        thisPeriod: divTxns.filter((t) => t.draw_id == null).reduce((s, t) => s + Number(t.amount), 0),
+        code: row.division_number,
+        name: row.division_name,
+        costType: row.cost_type,
+        scheduled: Number(row.scheduled_value),
+        previous: total(txns.filter((t) => t.draw_id != null), (t) => Number(t.amount)),
+        thisPeriod: total(txns.filter((t) => t.draw_id == null), (t) => Number(t.amount)),
+        materials: materialsStored[row.division_number] ?? 0,
+        retainage: total(txns, (t) => Number(t.retainage_amount)),
       };
     });
-  }, [budgetRows, transactions]);
+  }, [budgetRows, transactions, materialsStored]);
 
-  const invoiceRows = useMemo(() => {
+  const invoices = useMemo(() => {
+    const matchDivision = makeDivisionMatcher(budgetRows);
     return transactions
       .filter((t) => APPROVED_STATUSES.has(t.status) && !t.draw_id)
       .map((t) => ({
         vendor: t.payee,
         invoiceNumber: String(t.transaction_number),
         invoiceDate: t.date,
-        drawNumber: formData.applicationNo,
-        aiaItemNumber: DIV_TO_AIA_ITEM[templateCode(t.division_number)] ?? t.division_number,
+        // The budget's own spelling of the code, so the 703 line picks the invoice up.
+        item: matchDivision(t.division_number) ?? t.division_number,
         costType: t.transaction_type,
-        costAmount: Number(t.amount),
-        retainageAmount: Number(t.retainage_amount),
+        amount: Number(t.amount),
+        retainage: Number(t.retainage_amount),
       }));
-  }, [transactions, formData.applicationNo]);
+  }, [budgetRows, transactions]);
 
   const handleExportAIA = useCallback(async () => {
     setExporting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        toast.error("Please log in to export.");
-        return;
-      }
+      const response = await fetch("/templates/AIA_G702_703.xlsx");
+      if (!response.ok) throw new Error("Couldn't load the AIA template.");
 
-      const payload = {
-        projectName: formData.projectName,
-        ownerName: formData.ownerName,
-        applicationNo: formData.applicationNo,
-        periodTo: formData.periodTo,
-        contractorName: formData.contractorName,
-        architectName: formData.architectName,
-        contractDate: formData.contractDate,
-        projectNumber: formData.projectNumber,
-        previousCertificates: formData.previousCertificates,
-        retainagePctWork: formData.retainagePctWork,
-        retainagePctMaterials: formData.retainagePctMaterials,
-        g703Rows: divisionExportRows,
-        invoiceRows,
-      };
+      const bytes = await buildAiaWorkbook(await response.arrayBuffer(), {
+        ...formData,
+        previousCertificates: Number(formData.previousCertificates) || 0,
+        netChangeOrders,
+        lines,
+        invoices,
+      });
 
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/export-aia-excel`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || "Export failed");
-      }
-
-      const blob = await response.blob();
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const url = URL.createObjectURL(blob);
-      const safeName = formData.projectName.replace(/\s+/g, "_");
-      const fileName = `${safeName}_AIA_G702-703_App${formData.applicationNo}.xlsx`;
       const link = document.createElement("a");
       link.href = url;
-      link.download = fileName;
+      link.download = `${formData.projectName.replace(/\s+/g, "_")}_AIA_G702-703_App${formData.applicationNo}.xlsx`;
       link.click();
       URL.revokeObjectURL(url);
-      // Say plainly when the file is incomplete: the template can't hold these.
-      const omitted = divisionExportRows.filter(
-        (r) => !(r.divisionNumber in DIV_TO_AIA_ITEM) && (Number(r.scheduledValue) || r.previousApplication || r.thisPeriod),
-      );
-      if (omitted.length > 0) {
-        const value = omitted.reduce((s, r) => s + Number(r.scheduledValue), 0);
+
+      // Costs coded to a line the budget doesn't have can't be placed on the 703.
+      const missing = unbudgetedTransactions(budgetRows, transactions);
+      if (missing.count > 0) {
         toast.error(
-          `Incomplete export: ${omitted.length} budget lines (${fmtDecimal(value)} scheduled) have no row in the Excel template: ${omitted.map((r) => r.divisionNumber).join(", ")}`,
+          `Incomplete export: ${missing.count} transactions (${fmtDecimal(missing.amount)}) are coded to divisions with no budget line: ${missing.divisions.join(", ")}`,
           { duration: 30000 },
         );
-      }
-      if (invoiceRows.length > DETAIL_ROW_LIMIT) {
-        toast.error(
-          `Incomplete export: the template totals only the first ${DETAIL_ROW_LIMIT} invoice lines; this draw has ${invoiceRows.length}.`,
-          { duration: 30000 },
-        );
-      }
-      if (omitted.length === 0 && invoiceRows.length <= DETAIL_ROW_LIMIT) {
+      } else {
         toast.success("AIA G702/G703 exported successfully.");
       }
     } catch (err: any) {
@@ -145,7 +92,7 @@ export function useAIAExport(
     } finally {
       setExporting(false);
     }
-  }, [formData, divisionExportRows, invoiceRows]);
+  }, [budgetRows, transactions, formData, netChangeOrders, lines, invoices]);
 
   return { exporting, handleExportAIA };
 }

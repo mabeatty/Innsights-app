@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -63,11 +64,12 @@ export function useAPAging(projectId: string) {
     // actually still owed once retainage/adjustments are applied — an
     // invoice's own .amount can differ if only part of it was approved.
     const [{ data: txns }, { data: unapprovedInvoices }] = await Promise.all([
-      supabase
+      fetchAllRows(() => supabase
         .from("budget_transactions")
         .select("invoice_id, payee, amount")
         .eq("project_id", projectId)
-        .eq("status", "Approved"),
+        .eq("status", "Approved")
+        .order("id")),
       supabase
         .from("invoices")
         .select("id, vendor_name, invoice_number, invoice_date, due_date, amount")

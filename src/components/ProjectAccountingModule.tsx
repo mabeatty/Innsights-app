@@ -95,7 +95,6 @@ export default function ProjectAccountingModule({
   // costs, so budget views keep the full list — but the draw documents (G702, G703,
   // exports, Close Draw) are built without them.
   const drawTransactions = useMemo(() => forDrawDocuments(transactions), [transactions]);
-  const { exporting, handleExportAIA } = useAIAExport(budgetRows, drawTransactions, g702Form);
 
   /* ── Draw History ── */
   const loadDraws = useCallback(async () => {
@@ -134,6 +133,8 @@ export default function ProjectAccountingModule({
     })();
     return () => { cancelled = true; };
   }, [projectId, budgetRows]);
+
+  const { exporting, handleExportAIA } = useAIAExport(budgetRows, drawTransactions, g702Form, { materialsStored, netChangeOrders });
 
   const approvedTxns = useMemo(
     () => drawTransactions.filter((t) => t.status === "Approved" || t.status === "Paid" || t.status === "Deferred"),
