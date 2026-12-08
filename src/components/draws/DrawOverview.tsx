@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import InvoiceIntake from "./InvoiceIntake";
 import {
   STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
@@ -232,6 +233,8 @@ export default function DrawOverview() {
           <SelectContent>{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
         </Select>
       )}
+
+      <InvoiceIntake projects={projects} canEdit={canEdit} />
 
       {selectedProject && cycle && (
         <>

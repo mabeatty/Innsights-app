@@ -11,3 +11,7 @@ verify_jwt = false
 
 [functions.receive-invoice-email]
 verify_jwt = false
+
+# Does its own checks: signed-in staff, the schedule's token, or a single-use Google state.
+[functions.google-intake]
+verify_jwt = false
