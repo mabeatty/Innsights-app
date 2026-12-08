@@ -1,6 +1,8 @@
 import { useMemo, useState, useCallback } from "react";
 import { buildAiaWorkbook } from "./aiaWorkbook";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { lenderLines, vendorInvoiceNumber } from "./lenderLayout";
 import { BudgetRow, BudgetTransaction, fmtDecimal } from "./types";
 import type { G702FormData } from "./G702Tab";
 import { APPROVED_STATUSES, makeDivisionMatcher, unbudgetedTransactions } from "./g702";
@@ -30,6 +32,7 @@ export function useAIAExport(
         name: row.division_name,
         costType: row.cost_type,
         scheduled: Number(row.scheduled_value),
+        changeOrder: Number(row.g703_change_order ?? 0),
         previous: total(txns.filter((t) => t.draw_id != null), (t) => Number(t.amount)),
         thisPeriod: total(txns.filter((t) => t.draw_id == null), (t) => Number(t.amount)),
         materials: materialsStored[row.division_number] ?? 0,
@@ -43,12 +46,12 @@ export function useAIAExport(
     return transactions
       .filter((t) => APPROVED_STATUSES.has(t.status) && !t.draw_id)
       .map((t) => ({
+        txn: t,
         vendor: t.payee,
-        invoiceNumber: String(t.transaction_number),
         invoiceDate: t.date,
         // The budget's own spelling of the code, so the 703 line picks the invoice up.
         item: matchDivision(t.division_number) ?? t.division_number,
-        costType: t.transaction_type,
+        costType: t.description || budgetRows.find((r) => r.division_number === matchDivision(t.division_number))?.division_name || t.transaction_type,
         amount: Number(t.amount),
         retainage: Number(t.retainage_amount),
       }));
@@ -60,12 +63,20 @@ export function useAIAExport(
       const response = await fetch("/templates/AIA_G702_703.xlsx");
       if (!response.ok) throw new Error("Couldn't load the AIA template.");
 
+      const ids = invoices.map((i) => i.txn.invoice_id).filter(Boolean) as string[];
+      const invoiceNumbers = new Map<string, string>();
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase.from("invoices").select("id, invoice_number").in("id", ids.slice(i, i + 100));
+        if (error) throw error;
+        for (const inv of data ?? []) if (inv.invoice_number) invoiceNumbers.set(inv.id, inv.invoice_number);
+      }
+
       const bytes = await buildAiaWorkbook(await response.arrayBuffer(), {
         ...formData,
         previousCertificates: Number(formData.previousCertificates) || 0,
         netChangeOrders,
-        lines,
-        invoices,
+        lines: lenderLines(lines),
+        invoices: invoices.map(({ txn, ...i }) => ({ ...i, invoiceNumber: vendorInvoiceNumber(txn, invoiceNumbers) })),
       });
 
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import JSZip from "jszip";
 import { buildAiaWorkbook, type AiaLine } from "./aiaWorkbook";
 import { fetchAllRows } from "@/lib/fetchAllRows";
+import { lenderCode, lenderLines, vendorInvoiceNumber } from "./lenderLayout";
 
 const line = (code: string, costType: string, scheduled: number, previous = 0, thisPeriod = 0, retainage = 0): AiaLine => ({
   code, name: `Line ${code} & co`, costType, scheduled, previous, thisPeriod, materials: 0, retainage,
@@ -11,7 +12,7 @@ const line = (code: string, costType: string, scheduled: number, previous = 0, t
 describe("buildAiaWorkbook", () => {
   it("gives every budget line a row and holds retainage from earlier draws", async () => {
     const lines = [
-      line("01", "hard", 1000, 400, 100, 50),
+      { ...line("01", "hard", 1000, 400, 100, 50), changeOrder: -100 },
       line("14.1", "hard", 500, 0, 200),
       line("72c", "soft", 2000, 1000, 0, 25),
     ];
@@ -34,11 +35,24 @@ describe("buildAiaWorkbook", () => {
 
     expect(s703).toContain(">14.1<");
     expect(s703).toContain(">72c<");
+    expect(s703).toContain("REVISED SCHEDULED VALUE");
+    expect(s703).toMatch(/<c r="K3"[^>]*t="inlineStr"><is><t>13</);
+    // The change order revises the 703 line but leaves the 702 contract sum alone.
     expect(cached("J20")).toBe(3500);
     expect(cached("J21")).toBe(1700);
     expect(cached("J27")).toBe(75);
     expect(cached("J33")).toBe(300);
     expect(zip.file("xl/calcChain.xml")).toBeNull();
+  });
+});
+
+describe("lender layout", () => {
+  it("drops unused lines, ends hard costs with the contingency and prefers the vendor's invoice number", () => {
+    const l = (name: string, costType: string, scheduled: number) => ({ name, costType, scheduled, previous: 0, thisPeriod: 0, materials: 0 });
+    expect(lenderLines([l("Contingency GC", "hard", 5), l("Unused", "hard", 0), l("HVAC", "hard", 1)]).map((x) => x.name))
+      .toEqual(["HVAC", "Contingency GC"]);
+    expect(lenderCode("01")).toBe("1");
+    expect(vendorInvoiceNumber({ description: "Invoice 15040 - Pete", transaction_number: 7 }, new Map())).toBe("15040");
   });
 });
 

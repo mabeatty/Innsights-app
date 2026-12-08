@@ -2,6 +2,8 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
 import { BudgetRow, BudgetTransaction, fmtDecimal } from "./types";
+import { lenderCode, lenderLines } from "./lenderLayout";
+import { makeDivisionMatcher } from "./g702";
 
 interface ExportParams {
   projectName: string;
@@ -226,56 +228,71 @@ export function exportBudgetPDF({
   y += 10;
 
   // SOV Table
+  const matchDivision = makeDivisionMatcher(budgetRows);
+  const txnsFor = (div: BudgetRow) => approvedTxns.filter((t) => matchDivision(t.division_number) === div.division_number);
+
   const buildRow = (div: BudgetRow) => {
-    const dTxns = approvedTxns.filter((t) => t.division_number === div.division_number);
+    const dTxns = txnsFor(div);
     const prev = dTxns.filter((t) => t.draw_id != null).reduce((s, t) => s + Number(t.amount), 0);
     const tp = dTxns.filter((t) => t.draw_id == null).reduce((s, t) => s + Number(t.amount), 0);
     const mat = materialsStored[div.division_number] ?? 0;
     const sched = Number(div.scheduled_value);
     const tc = prev + tp + mat;
-    const pct = sched > 0 ? `${((tc / sched) * 100).toFixed(2)}%` : "0.00%";
-    const bal = sched - tc;
+    const co = Number(div.g703_change_order ?? 0);
+    const revised = sched + co;
+    const pct = revised > 0 ? `${((tc / revised) * 100).toFixed(2)}%` : "0.00%";
+    const bal = revised - tc;
     const ret = dTxns.reduce((s, t) => s + Number(t.retainage_amount), 0);
-    return [div.division_number, div.division_name, fmtCur(sched), fmtCur(prev), fmtCur(tp), mat ? fmtCur(mat) : "", fmtCur(tc), pct, fmtCur(bal), fmtCur(ret)];
+    return [lenderCode(div.division_number), div.division_name, fmtCur(sched), co ? fmtCur(co) : "", fmtCur(revised), fmtCur(prev), fmtCur(tp), mat ? fmtCur(mat) : "", fmtCur(tc), pct, fmtCur(bal), fmtCur(ret)];
   };
 
   const sumDivs = (divs: BudgetRow[]) => {
-    let sS = 0, sP = 0, sT = 0, sM = 0, sC = 0, sB = 0, sR = 0;
+    let sS = 0, sP = 0, sT = 0, sM = 0, sC = 0, sB = 0, sR = 0, sCO = 0;
     divs.forEach((div) => {
-      const dTxns = approvedTxns.filter((t) => t.division_number === div.division_number);
+      const dTxns = txnsFor(div);
       const p = dTxns.filter((t) => t.draw_id != null).reduce((s, t) => s + Number(t.amount), 0);
       const tp = dTxns.filter((t) => t.draw_id == null).reduce((s, t) => s + Number(t.amount), 0);
       const mat = materialsStored[div.division_number] ?? 0;
       const s = Number(div.scheduled_value);
-      sS += s; sP += p; sT += tp; sM += mat; sC += p + tp + mat; sB += s - (p + tp + mat);
+      sCO += Number(div.g703_change_order ?? 0); sS += s; sP += p; sT += tp; sM += mat; sC += p + tp + mat; sB += s - (p + tp + mat);
       sR += dTxns.reduce((ss, t) => ss + Number(t.retainage_amount), 0);
     });
     const pct = sS > 0 ? `${((sC / sS) * 100).toFixed(2)}%` : "0.00%";
-    return { row: ["", "", fmtCur(sS), fmtCur(sP), fmtCur(sT), fmtCur(sM), fmtCur(sC), pct, fmtCur(sB), fmtCur(sR)], sS, sC };
+    return { row: ["", "", fmtCur(sS), fmtCur(sCO), fmtCur(sS + sCO), fmtCur(sP), fmtCur(sT), fmtCur(sM), fmtCur(sC), pct, fmtCur(sB), fmtCur(sR)], sS, sC };
   };
 
-  const hardDivs = budgetRows.filter((r) => r.cost_type === "hard");
-  const softDivs = budgetRows.filter((r) => r.cost_type === "soft");
+  const used = lenderLines(budgetRows.map((row) => ({
+    row,
+    name: row.division_name,
+    costType: row.cost_type,
+    scheduled: Number(row.scheduled_value),
+    changeOrder: Number(row.g703_change_order ?? 0),
+    previous: txnsFor(row).reduce((s, t) => s + Number(t.amount), 0),
+    thisPeriod: 0,
+    materials: materialsStored[row.division_number] ?? 0,
+  }))).map((l) => l.row);
+  const hardDivs = used.filter((r) => r.cost_type === "hard");
+  const softDivs = used.filter((r) => r.cost_type === "soft");
   const body: string[][] = [];
 
   // Hard costs
-  body.push(["", "CONSTRUCTION HARD COSTS", "", "", "", "", "", "", "", ""]);
-  body.push(["", "", "", "", "", "", "", "", "", ""]);
+  body.push(["", "CONSTRUCTION HARD COSTS", "", "", "", "", "", "", "", "", "", ""]);
+  body.push(["", "", "", "", "", "", "", "", "", "", "", ""]);
   hardDivs.forEach((d) => body.push(buildRow(d)));
-  body.push(["", "", "", "", "", "", "", "", "", ""]);
+  body.push(["", "", "", "", "", "", "", "", "", "", "", ""]);
   const hSub = sumDivs(hardDivs);
   hSub.row[1] = "HARD COSTS SUBTOTAL";
   body.push(hSub.row);
-  body.push(["", "", "", "", "", "", "", "", "", ""]);
+  body.push(["", "", "", "", "", "", "", "", "", "", "", ""]);
 
   // Soft costs
-  body.push(["", "CONSTRUCTION SOFT COSTS", "", "", "", "", "", "", "", ""]);
+  body.push(["", "CONSTRUCTION SOFT COSTS", "", "", "", "", "", "", "", "", "", ""]);
   softDivs.forEach((d) => body.push(buildRow(d)));
-  body.push(["", "", "", "", "", "", "", "", "", ""]);
+  body.push(["", "", "", "", "", "", "", "", "", "", "", ""]);
   const sSub = sumDivs(softDivs);
   sSub.row[1] = "SOFT COSTS SUBTOTAL";
   body.push(sSub.row);
-  body.push(["", "", "", "", "", "", "", "", "", ""]);
+  body.push(["", "", "", "", "", "", "", "", "", "", "", ""]);
 
   // Grand total
   const allSub = sumDivs(budgetRows);
@@ -288,6 +305,8 @@ export function exportBudgetPDF({
       "A\nITEM\nNO.",
       "B\nDESCRIPTION OF WORK",
       "C\nSCHEDULED\nVALUE",
+      "CHANGE\nORDER",
+      "REVISED\nSCHEDULED\nVALUE",
       "D\nWORK COMPLETED\nFROM PREVIOUS\nAPPLICATION (D+E)",
       "E\nTHIS\nPERIOD",
       "F\nMATERIALS\nPRESENTLY STORED\n(NOT IN D OR E)",
@@ -306,15 +325,17 @@ export function exportBudgetPDF({
     },
     columnStyles: {
       0: { cellWidth: 35, halign: "center" },
-      1: { cellWidth: 155 },
-      2: { halign: "right", cellWidth: 72 },
-      3: { halign: "right", cellWidth: 72 },
-      4: { halign: "right", cellWidth: 60 },
-      5: { halign: "right", cellWidth: 72 },
-      6: { halign: "right", cellWidth: 78 },
-      7: { halign: "center", cellWidth: 38 },
-      8: { halign: "right", cellWidth: 72 },
-      9: { halign: "right", cellWidth: 60 },
+      1: { cellWidth: 112 },
+      2: { cellWidth: 62, halign: "right" },
+      3: { cellWidth: 52, halign: "right" },
+      4: { cellWidth: 62, halign: "right" },
+      5: { cellWidth: 66, halign: "right" },
+      6: { cellWidth: 55, halign: "right" },
+      7: { cellWidth: 62, halign: "right" },
+      8: { cellWidth: 68, halign: "right" },
+      9: { cellWidth: 36, halign: "center" },
+      10: { cellWidth: 64, halign: "right" },
+      11: { cellWidth: 52, halign: "right" },
     },
     didParseCell: (data) => {
       if (data.section !== "body") return;

@@ -441,9 +441,9 @@ export type Database = {
         Relationships: [{ foreignKeyName: "project_assistant_messages_project_id_fkey"; columns: ["project_id"]; isOneToOne: false; referencedRelation: "projects"; referencedColumns: ["id"] }]
       }
       project_budget: {
-        Row: { cost_type: string; created_at: string; division_name: string; division_number: string; id: string; notes: string | null; project_id: string; scheduled_value: number; updated_at: string }
-        Insert: { cost_type: string; created_at?: string; division_name: string; division_number: string; id?: string; notes?: string | null; project_id: string; scheduled_value?: number; updated_at?: string }
-        Update: { cost_type?: string; created_at?: string; division_name?: string; division_number?: string; id?: string; notes?: string | null; project_id?: string; scheduled_value?: number; updated_at?: string }
+        Row: { cost_type: string; created_at: string; division_name: string; division_number: string; g703_change_order: number; id: string; notes: string | null; project_id: string; scheduled_value: number; updated_at: string }
+        Insert: { cost_type: string; created_at?: string; division_name: string; division_number: string; g703_change_order?: number; id?: string; notes?: string | null; project_id: string; scheduled_value?: number; updated_at?: string }
+        Update: { cost_type?: string; created_at?: string; division_name?: string; division_number?: string; g703_change_order?: number; id?: string; notes?: string | null; project_id?: string; scheduled_value?: number; updated_at?: string }
         Relationships: [{ foreignKeyName: "project_budget_project_id_fkey"; columns: ["project_id"]; isOneToOne: false; referencedRelation: "projects"; referencedColumns: ["id"] }]
       }
       project_documents: {

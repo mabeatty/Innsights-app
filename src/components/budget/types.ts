@@ -22,6 +22,8 @@ export interface BudgetRow {
   division_name: string;
   cost_type: string;
   scheduled_value: number;
+  /** G703 Change Order column. Revises the line on the G703 only, not the G702 contract sum. */
+  g703_change_order?: number;
   notes: string | null;
 }
 

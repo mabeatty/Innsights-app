@@ -125,11 +125,13 @@ export default function G703Tab({
     const materials = materialsStored[div.division_number] ?? 0;
     const totalCompleted = previous + thisPeriod + materials;
     const scheduled = Number(div.scheduled_value);
-    const pctComplete = scheduled > 0 ? (totalCompleted / scheduled) * 100 : 0;
-    const balance = scheduled - totalCompleted;
+    const changeOrder = Number(div.g703_change_order ?? 0);
+    const revised = scheduled + changeOrder;
+    const pctComplete = revised > 0 ? (totalCompleted / revised) * 100 : 0;
+    const balance = revised - totalCompleted;
     const retainage = divTxns.reduce((s, t) => s + Number(t.retainage_amount), 0);
 
-    return { div, scheduled, previous, thisPeriod, materials, totalCompleted, pctComplete, balance, retainage };
+    return { div, scheduled, changeOrder, revised, previous, thisPeriod, materials, totalCompleted, pctComplete, balance, retainage };
   };
 
   const hardRows = budgetRows.filter((r) => r.cost_type === "hard").map(buildRow);
@@ -139,12 +141,16 @@ export default function G703Tab({
   const sumField = (rows: typeof allRows, field: keyof typeof allRows[0]) =>
     rows.reduce((s, r) => s + (r[field] as number), 0);
 
+  // Subtotals measure % and balance against the scheduled value, as on the
+  // G703 the lender receives; each line uses its revised value.
+  const balanceOf = (rows: typeof allRows) => sumField(rows, "scheduled") - sumField(rows, "totalCompleted");
+
   // CSV export removed — export is now centralized in BudgetModule
 
   const renderSection = (title: string, rows: typeof allRows, startIndex: number) => (
     <tbody>
       <tr className="bg-muted/30">
-        <td colSpan={10} className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</td>
+        <td colSpan={12} className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</td>
       </tr>
       {rows.map((r, i) => (
         <tr key={r.div.id} className="border-t hover:bg-muted/20 transition-colors">
@@ -159,6 +165,8 @@ export default function G703Tab({
               colIndex={0}
             />
           </td>
+          <td className="px-3 py-1.5 text-right text-xs">{r.changeOrder ? fmtDecimal(r.changeOrder) : ""}</td>
+          <td className="px-3 py-1.5 text-right text-xs">{fmtDecimal(r.revised)}</td>
           <td className="px-3 py-1.5 text-right text-xs">{fmtDecimal(r.previous)}</td>
           <td className="px-3 py-1.5 text-right text-xs">{fmtDecimal(r.thisPeriod)}</td>
           <td className="px-3 py-1.5 w-40">
@@ -179,6 +187,8 @@ export default function G703Tab({
       <tr className="border-t bg-muted/50 font-semibold text-xs">
         <td className="px-3 py-2" colSpan={2}>{title} Subtotal</td>
         <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "scheduled"))}</td>
+        <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "changeOrder"))}</td>
+        <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "revised"))}</td>
         <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "previous"))}</td>
         <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "thisPeriod"))}</td>
         <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "materials"))}</td>
@@ -188,7 +198,7 @@ export default function G703Tab({
             ? ((sumField(rows, "totalCompleted") / sumField(rows, "scheduled")) * 100).toFixed(1) + "%"
             : "0%"}
         </td>
-        <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "balance"))}</td>
+        <td className="px-3 py-2 text-right">{fmtDecimal(balanceOf(rows))}</td>
         <td className="px-3 py-2 text-right">{fmtDecimal(sumField(rows, "retainage"))}</td>
       </tr>
     </tbody>
@@ -238,12 +248,14 @@ export default function G703Tab({
 
       {/* G703 Table */}
       <div className="rounded-lg border overflow-auto">
-        <table className="w-full text-sm min-w-[1000px]">
+        <table className="w-full text-sm min-w-[1200px]">
           <thead>
             <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
               <th className="px-3 py-2 w-14">Div</th>
               <th className="px-3 py-2">Description of Work</th>
               <th className="px-3 py-2 text-right w-40">Scheduled Value</th>
+              <th className="px-3 py-2 text-right w-28">Change Order</th>
+              <th className="px-3 py-2 text-right w-28">Revised Value</th>
               <th className="px-3 py-2 text-right w-28">Previous Apps</th>
               <th className="px-3 py-2 text-right w-28">This Period</th>
               <th className="px-3 py-2 text-right w-40">Materials Stored</th>
@@ -259,6 +271,8 @@ export default function G703Tab({
             <tr className="border-t bg-primary/5 font-bold text-xs">
               <td className="px-3 py-2" colSpan={2}>Project Cost</td>
               <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "scheduled"))}</td>
+              <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "changeOrder"))}</td>
+              <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "revised"))}</td>
               <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "previous"))}</td>
               <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "thisPeriod"))}</td>
               <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "materials"))}</td>
@@ -268,7 +282,7 @@ export default function G703Tab({
                   ? ((sumField(allRows, "totalCompleted") / sumField(allRows, "scheduled")) * 100).toFixed(1) + "%"
                   : "0%"}
               </td>
-              <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "balance"))}</td>
+              <td className="px-3 py-2 text-right">{fmtDecimal(balanceOf(allRows))}</td>
               <td className="px-3 py-2 text-right">{fmtDecimal(sumField(allRows, "retainage"))}</td>
             </tr>
           </tfoot>
