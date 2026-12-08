@@ -10,7 +10,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen w-full">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="h-14 flex items-center border-b px-4 bg-card gap-3">
+          <header className="h-14 flex items-center px-4 md:px-8 bg-background gap-3">
             <SidebarTrigger />
             <DashboardHeaderInline />
             <NotificationBell />

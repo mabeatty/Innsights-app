@@ -181,11 +181,11 @@ export default function DrawOverview() {
     <div className="space-y-8">
       {/* All projects: where each current draw stands */}
       <div className="overflow-x-auto rounded-lg border bg-card">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">
               <th className="px-4 py-2 text-left text-xs font-medium ">Project</th>
-              {STAGES.map((s) => <th key={s.key} className="px-2 py-2 text-center text-xs font-medium ">{s.label}</th>)}
+              <th className="w-[46%] px-4 py-2 text-left text-xs font-medium">Progress</th>
               <th className="px-4 py-2 text-right text-xs font-medium ">Open flags</th>
             </tr>
           </thead>
@@ -203,25 +203,26 @@ export default function DrawOverview() {
                     </button>
                     <div className="text-xs text-muted-foreground">Draw {d.draw_number} · {money(d.amount)}</div>
                   </td>
-                  {STAGES.map((s, i) => (
-                    <td key={s.key} className="px-2 py-3 text-center">
-                      <span
-                        aria-label={i === at ? `Current stage: ${s.label}` : undefined}
-                        className={cn("mx-auto block rounded-full",
-                          i === at ? "h-4 w-4 bg-primary ring-4 ring-primary/20" : i < at ? "h-2.5 w-2.5 bg-primary/70" : "h-2.5 w-2.5 bg-border")}
-                      />
-                      <span className="mt-1 block h-4 text-[11px] text-muted-foreground">{i <= at ? day(d.stage_dates[s.key]) : ""}</span>
-                    </td>
-                  ))}
+                  <td className="px-4 py-4">
+                    <div className="flex items-baseline gap-2">
+                      <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{STAGES[at]?.label}</span>
+                      <span className="text-xs text-muted-foreground">{day(d.stage_dates[d.stage])}</span>
+                    </div>
+                    <div className="mt-2 flex gap-1" role="img" aria-label={`Current stage: ${STAGES[at]?.label}, step ${at + 1} of ${STAGES.length}`}>
+                      {STAGES.map((s, i) => (
+                        <span key={s.key} title={s.label} className={cn("h-2 flex-1 rounded-full", i <= at ? "bg-primary" : "bg-foreground/10")} />
+                      ))}
+                    </div>
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <span className="font-medium">{open.length}</span>
-                    {blockers > 0 && <span className={cn("ml-2 px-2 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
+                    {blockers > 0 && <span className={cn("ml-2 rounded-full px-2.5 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
                   </td>
                 </tr>
               );
             })}
             {tracked.length === 0 && (
-              <tr><td colSpan={STAGES.length + 2} className="px-4 py-6 text-center text-muted-foreground">No draws are being tracked yet.</td></tr>
+              <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground">No draws are being tracked yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -289,7 +290,7 @@ export default function DrawOverview() {
                 const from = history.find((c) => c.id === f.draw_cycle_id);
                 return (
                   <li key={f.id} className={cn("flex items-start gap-3 px-4 py-3", f.status === "resolved" && "opacity-60")}>
-                    <span className={cn("mt-0.5 shrink-0 px-2 py-0.5 text-xs font-medium capitalize", SEVERITY_STYLE[f.severity])}>{f.severity}</span>
+                    <span className={cn("mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize", SEVERITY_STYLE[f.severity])}>{f.severity}</span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-foreground">{f.title}</p>
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}

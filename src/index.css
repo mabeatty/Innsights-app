@@ -9,7 +9,7 @@
      warm hairlines, Inter throughout. Corners are rounded in the app, unlike
      print, to keep a screen used all day from feeling hard-edged. */
   :root {
-    --background: 45 29% 97%;
+    --background: 60 14% 95%;
     --foreground: 0 0% 10%;
 
     --card: 0 0% 100%;
@@ -24,7 +24,7 @@
     --secondary: 165 10% 92%;
     --secondary-foreground: 169 34% 15%;
 
-    --muted: 45 27% 94%;
+    --muted: 60 12% 95%;
     --muted-foreground: 0 0% 42%;
 
     --accent: 165 10% 92%;
@@ -33,22 +33,22 @@
     --destructive: 0 52% 36%;
     --destructive-foreground: 45 29% 97%;
 
-    --border: 44 16% 83%;
-    --input: 44 16% 81%;
+    --border: 50 12% 89%;
+    --input: 50 12% 86%;
     --ring: 167 33% 24%;
 
     --heading: 169 34% 15%;
-    --radius: 0.5rem;
+    --radius: 1rem;
 
-    --sidebar-background: 167 33% 24%;
-    --sidebar-foreground: 45 29% 94%;
-    --sidebar-primary: 45 29% 97%;
-    --sidebar-primary-foreground: 167 33% 24%;
-    --sidebar-accent: 169 34% 15%;
-    --sidebar-accent-foreground: 45 29% 97%;
-    --sidebar-border: 167 17% 37%;
-    --sidebar-ring: 45 29% 97%;
-    --sidebar-muted: 160 12% 72%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 169 10% 32%;
+    --sidebar-primary: 169 34% 15%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 156 28% 92%;
+    --sidebar-accent-foreground: 167 40% 20%;
+    --sidebar-border: 50 12% 91%;
+    --sidebar-ring: 167 33% 24%;
+    --sidebar-muted: 169 6% 55%;
 
     --nav-brand: 167 33% 24%;
     --nav-brand-foreground: 45 29% 97%;
@@ -140,4 +140,16 @@
     top: 0;
     width: 100%;
   }
+}
+
+/* Soft surfaces: white panels float on the page with a faint shadow instead of
+   being boxed in by lines. Kept outside the layers so it applies to the many
+   screens that draw their own panels with these utility classes. */
+.bg-card.border.rounded-lg,
+.bg-card.border.rounded-md,
+.rounded-lg.border.bg-card,
+.rounded-md.border.bg-card {
+  border-color: transparent;
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgb(26 53 48 / 0.04), 0 8px 24px -12px rgb(26 53 48 / 0.14);
 }

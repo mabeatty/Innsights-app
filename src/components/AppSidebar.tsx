@@ -131,7 +131,7 @@ export function AppSidebar() {
           <SidebarMenuButton asChild>
             <NavLink
               to={`/project/${p.id}`}
-              className="flex items-center gap-3 px-3 py-2 rounded-md text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm truncate"
+              className="flex items-center gap-3 px-3 py-2 rounded-full text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm truncate"
               activeClassName="bg-sidebar-accent text-sidebar-accent-foreground font-medium"
             >
               <FileText className="h-4 w-4 shrink-0" />
@@ -148,8 +148,8 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0">
-      <div className="flex h-14 items-center gap-3 px-5 border-b border-sidebar-border">
-        <WitnessMark className="h-6 w-6 shrink-0 text-sidebar-primary" />
+      <div className="flex h-16 items-center gap-3 px-5">
+        <WitnessMark className="h-6 w-6 shrink-0 text-[#0E9E69]" />
         <span className="text-lg font-bold tracking-tight text-sidebar-primary">
           Innsights
         </span>
@@ -164,7 +164,7 @@ export function AppSidebar() {
                   <NavLink
                     to="/dashboard"
                     end
-                    className="flex items-center gap-3 px-3 py-2 rounded-md text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
+                    className="flex items-center gap-3 px-3 py-2 rounded-full text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
                     activeClassName="bg-sidebar-accent text-sidebar-accent-foreground font-medium"
                   >
                     <LayoutDashboard className="h-4 w-4" />
@@ -186,7 +186,7 @@ export function AppSidebar() {
                   <SidebarMenuButton asChild>
                     <NavLink
                       to={item.url}
-                      className="flex items-center gap-3 px-3 py-2 rounded-md text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors group"
+                      className="flex items-center gap-3 px-3 py-2 rounded-full text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors group"
                       activeClassName="bg-sidebar-accent text-sidebar-accent-foreground font-medium"
                     >
                       <GripVertical className="h-3 w-3 opacity-0 group-hover:opacity-40 shrink-0 -ml-1 mr-0 cursor-grab" />
@@ -240,7 +240,7 @@ export function AppSidebar() {
         {!isConsultant && (
           <NavLink
             to="/settings"
-            className="flex items-center gap-3 px-3 py-2 w-full rounded-md text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
+            className="flex items-center gap-3 px-3 py-2 w-full rounded-full text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
             activeClassName="bg-sidebar-accent text-sidebar-accent-foreground font-medium"
           >
             <Settings className="h-4 w-4" />
@@ -249,7 +249,7 @@ export function AppSidebar() {
         )}
         <button
           onClick={handleSignOut}
-          className="flex items-center gap-3 px-3 py-2 w-full rounded-md text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
+          className="flex items-center gap-3 px-3 py-2 w-full rounded-full text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors text-sm"
         >
           <LogOut className="h-4 w-4" />
           <span>Sign Out</span>
