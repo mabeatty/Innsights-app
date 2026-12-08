@@ -149,7 +149,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r-0">
       <div className="flex h-16 items-center gap-3 px-5">
-        <WitnessMark className="h-6 w-6 shrink-0 text-[#0E9E69]" />
+        <WitnessMark className="h-6 w-6 shrink-0 text-sidebar-primary" />
         <span className="text-lg font-bold tracking-tight text-sidebar-primary">
           Innsights
         </span>
