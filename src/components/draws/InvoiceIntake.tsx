@@ -18,12 +18,11 @@ interface Item {
   invoice_number: string | null;
   amount: number | null;
   match_note: string | null;
+  mailbox: string | null;
   created_at: string;
 }
-interface Status {
-  configured: boolean;
-  connection: { email: string; last_run_at: string | null; last_error: string | null } | null;
-}
+interface Inbox { email: string; mine: boolean; last_run_at: string | null; last_error: string | null }
+interface Status { configured: boolean; connections: Inbox[] }
 
 const LABEL = { possible_duplicate: "Possible duplicate", needs_review: "Needs a look", not_in_drive: "Received, not in Drive" };
 const money = (n: number | null) => (n == null ? "—" : Number(n).toLocaleString("en-US", { style: "currency", currency: "USD" }));
@@ -81,7 +80,8 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
     }
   };
 
-  const connection = status?.connection;
+  const inboxes = status?.connections ?? [];
+  const lastRun = inboxes.map((c) => c.last_run_at).filter(Boolean).sort().pop();
   const open = items.filter((i) => i.status !== "added");
   const weekAgo = Date.now() - 7 * 86_400_000;
   const added = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo).length;
@@ -93,24 +93,36 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
         <div>
           <h3 className="text-sm font-semibold text-foreground">Invoice intake</h3>
           <p className="text-xs text-muted-foreground">
-            {connection
-              ? `Reading Drive and ${connection.email}${connection.last_run_at ? ` · last checked ${format(parseISO(connection.last_run_at), "MMM d, h:mm a")}` : ""}${added ? ` · ${added} added this week` : ""}`
-              : status && !status.configured ? "Waiting for Google access to be set up." : "Google isn't connected."}
+            {inboxes.length
+              ? `Reading Drive and ${inboxes.length === 1 ? "1 inbox" : `${inboxes.length} inboxes`}${lastRun ? ` · last checked ${format(parseISO(lastRun), "MMM d, h:mm a")}` : ""}${added ? ` · ${added} added this week` : ""}`
+              : status && !status.configured ? "Waiting for Google access to be set up." : "No inbox is connected."}
           </p>
-          {connection?.last_error && <p className="text-xs text-destructive">Last check failed: {connection.last_error}</p>}
+          {inboxes.map((c) => (
+            <div key={c.email} className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              <span className="text-foreground">{c.email}</span>
+              {c.last_error && <span className="text-destructive">Last check failed: {c.last_error}</span>}
+              {canEdit && (
+                <button
+                  className="underline hover:text-foreground disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => window.confirm(`Stop reading ${c.email}?`) && run({ action: "disconnect", email: c.email })}
+                >
+                  Disconnect
+                </button>
+              )}
+            </div>
+          ))}
         </div>
         {canEdit && status && (
           <div className="flex gap-2">
-            {connection && (
+            {inboxes.length > 0 && (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => run({ action: "scan" })}>
                 <RefreshCw className={`mr-1 h-4 w-4 ${busy ? "animate-spin" : ""}`} />Check now
               </Button>
             )}
-            {connection ? (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm(`Stop reading ${connection.email}?`) && run({ action: "disconnect" })}>Disconnect</Button>
-            ) : (
-              <Button size="sm" disabled={!status.configured} onClick={connect}>Connect Google</Button>
-            )}
+            <Button size="sm" variant={inboxes.length ? "outline" : "default"} disabled={!status.configured} onClick={connect}>
+              {inboxes.length ? "Connect another inbox" : "Connect Google"}
+            </Button>
           </div>
         )}
       </div>
@@ -122,7 +134,7 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
               <p className="text-sm text-foreground">
                 {i.vendor ?? i.file_name} {i.invoice_number && <span className="text-muted-foreground">#{i.invoice_number}</span>} · {money(i.amount)}
               </p>
-              <p className="text-xs text-muted-foreground">{[projectName(i.project_id), i.match_note].filter(Boolean).join(" · ")}</p>
+              <p className="text-xs text-muted-foreground">{[projectName(i.project_id), i.mailbox && `via ${i.mailbox}`, i.match_note].filter(Boolean).join(" · ")}</p>
             </div>
             {i.link && (
               <a href={i.link} target="_blank" rel="noreferrer" className="mt-1 text-muted-foreground hover:text-foreground" aria-label={`Open ${i.file_name}`}>

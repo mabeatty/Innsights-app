@@ -120,13 +120,20 @@ async function createInvoice(org: string, item: any): Promise<string> {
 }
 
 async function scan(org: string) {
-  const { data: conn } = await db.from("google_connections").select("*").eq("organization_id", org).maybeSingle();
-  if (!conn) return { connected: false };
+  const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org).order("connected_at");
+  if (!conns?.length) return { connected: false };
   const started = Date.now();
   let read = 0;
+  // Each source (Drive, then each mailbox) gets its own allowance of documents; the time limit is shared.
   const room = () => read < MAX_DOCS && Date.now() - started < 100_000;
+  const problems: string[] = [];
+  const fail = async (email: string, e: unknown) => {
+    const message = e instanceof Error ? e.message : JSON.stringify(e);
+    console.error("google-intake scan", email, message);
+    problems.push(`${email}: ${message}`);
+    await db.from("google_connections").update({ last_run_at: new Date().toISOString(), last_error: message }).eq("organization_id", org).eq("email", email);
+  };
   try {
-    const { access_token: access } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
     const { data: folders } = await db.from("intake_folders").select("*, projects!inner(organization_id)").eq("projects.organization_id", org);
     const codes = (folders ?? []).map((f: any) => `${f.code}: ${f.description}`).join("\n");
     const { known, urls } = await loadKnown(org, (folders ?? []).map((f: any) => f.project_id));
@@ -144,7 +151,8 @@ async function scan(org: string) {
       if (error) throw error;
     };
 
-    // 1. Drive: the newest draw folder of each project that has PDFs in it.
+    // 1. Drive: the newest draw folder of each project that has PDFs in it. One working connection is enough.
+    const scanDrive = async (access: string) => {
     const list = async (parent: string) => {
       const files: any[] = [];
       let page = "";
@@ -201,8 +209,25 @@ async function scan(org: string) {
         known.push({ ...doc, project_id: f.project_id, label: `file ${file.name}` });
       }
     }
+    };
+    let driveDone = false;
+    for (const conn of conns) {
+      try {
+        const { access_token } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
+        await scanDrive(access_token);
+        driveDone = true;
+        break;
+      } catch (e) {
+        await fail(conn.email, e);
+      }
+    }
 
-    // 2. Mail: invoice attachments from the last three weeks that aren't filed yet.
+    // 2. Mail: invoice attachments from the last three weeks that aren't filed yet, from every connected inbox.
+    for (const conn of conns) {
+    if (Date.now() - started >= 100_000) break;
+    read = 0;
+    try {
+    const { access_token: access } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
     const gmail = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
     const q = 'has:attachment filename:pdf newer_than:21d {invoice "pay app" "pay application" "amount due" "expense report"}';
     const found = await (await google(access, `${gmail}?maxResults=100&q=${encodeURIComponent(q)}`)).json();
@@ -225,21 +250,26 @@ async function scan(org: string) {
         const x = await readDocument(att.data.replace(/-/g, "+").replace(/_/g, "/"), codes);
         // Nothing about an email is kept unless it carries a bill.
         if (!x || !["invoice", "pay_app", "expense_report"].includes(x.document_type) || x.amount == null) {
-          await record({ external_id, source: "gmail", status: "ignored" });
+          await record({ external_id, source: "gmail", mailbox: conn.email, status: "ignored" });
           continue;
         }
         const project_id = (folders ?? []).find((f: any) => f.code === x.project_code)?.project_id ?? null;
         const doc = { vendor: x.vendor_name, number: x.invoice_number, amount: x.amount };
         const verdict = classify(doc, near(project_id));
         await record({
-          external_id, source: "gmail", project_id, file_name: part.filename, link: `https://mail.google.com/mail/u/${conn.email}/#all/${id}`,
+          external_id, source: "gmail", mailbox: conn.email, project_id, file_name: part.filename, link: `https://mail.google.com/mail/u/${conn.email}/#all/${id}`,
           document_type: x.document_type, vendor: x.vendor_name, invoice_number: x.invoice_number, invoice_date: x.invoice_date, amount: x.amount,
           status: verdict.kind === "matched" ? "matched" : "not_in_drive",
           match_note: [`${header("from")} · ${header("subject")}`, verdict.note && `May already be recorded. ${verdict.note}`].filter(Boolean).join(" — ").slice(0, 400),
         });
         known.push({ ...doc, project_id, label: `email ${part.filename}` });
       }
-      if (finished) await record({ external_id: `gmail-done:${id}`, source: "gmail", status: "ignored" });
+      if (finished) await record({ external_id: `gmail-done:${id}`, source: "gmail", mailbox: conn.email, status: "ignored" });
+    }
+    await db.from("google_connections").update({ last_run_at: new Date().toISOString(), last_error: null }).eq("organization_id", org).eq("email", conn.email);
+    } catch (e) {
+      await fail(conn.email, e);
+    }
     }
 
     // An emailed bill drops off the list once it has been filed.
@@ -251,13 +281,14 @@ async function scan(org: string) {
       if (hit.kind === "matched") await db.from("intake_items").update({ status: "matched" }).eq("id", p.id);
     }
 
-    await db.from("google_connections").update({ last_run_at: new Date().toISOString(), last_error: null }).eq("organization_id", org);
-    return { connected: true, read, more: !room() };
+    if (driveDone) {
+      const ok = conns.map((c: any) => c.email).filter((e: string) => !problems.some((p) => p.startsWith(`${e}:`)));
+      if (ok.length) await db.from("google_connections").update({ last_run_at: new Date().toISOString(), last_error: null }).eq("organization_id", org).in("email", ok);
+    }
+    return { connected: true, read, more: Date.now() - started >= 100_000, ...(problems.length ? { error: problems.join("; ") } : {}) };
   } catch (e) {
-    const message = e instanceof Error ? e.message : JSON.stringify(e);
-    console.error("google-intake scan", message);
-    await db.from("google_connections").update({ last_run_at: new Date().toISOString(), last_error: message }).eq("organization_id", org);
-    return { connected: true, error: message };
+    for (const c of conns) await fail(c.email, e);
+    return { connected: true, error: problems.join("; ") };
   }
 }
 
@@ -270,7 +301,7 @@ async function staff(req: Request) {
   const { data: member } = await db.from("organization_members").select("organization_id, access_level").eq("user_id", data.user.id).limit(1).maybeSingle();
   const { data: consultant } = await db.rpc("is_consultant", { _user_id: data.user.id });
   if (!member || consultant || member.access_level === "view") return null;
-  return { user: data.user.id, org: member.organization_id as string };
+  return { user: data.user.id, org: member.organization_id as string, admin: member.access_level === "admin" };
 }
 
 async function callback(url: URL) {
@@ -288,10 +319,11 @@ async function callback(url: URL) {
   if (!grant.refresh_token || !SCOPES.split(" ").every((s) => grant.scope?.includes(s))) {
     return say("Both Gmail and Drive access are needed. Click Connect Google again and tick both boxes.");
   }
+  // One saved connection per inbox: connecting a second inbox adds to the first, and reconnecting one refreshes it.
   const { error } = await db.from("google_connections").upsert({
-    organization_id: pending.organization_id, email: profile.emailAddress, refresh_token: grant.refresh_token,
+    organization_id: pending.organization_id, email: String(profile.emailAddress).toLowerCase(), refresh_token: grant.refresh_token,
     connected_by: pending.user_id, connected_at: new Date().toISOString(), last_run_at: null, last_error: null,
-  });
+  }, { onConflict: "organization_id,email" });
   if (error) return say("The connection could not be saved. Try again from Innsights.");
   return say(`Connected ${profile.emailAddress}. You can close this tab and return to Innsights.`);
 }
@@ -308,7 +340,7 @@ Deno.serve(async (req) => {
       if (cron !== config?.cron_token) return json({ error: "Not allowed" }, 401);
       const { data: all } = await db.from("google_connections").select("organization_id");
       const results = [];
-      for (const c of all ?? []) results.push(await scan(c.organization_id));
+      for (const org of [...new Set((all ?? []).map((c: any) => c.organization_id as string))]) results.push(await scan(org));
       return json({ results });
     }
 
@@ -318,8 +350,9 @@ Deno.serve(async (req) => {
 
     switch (body.action) {
       case "status": {
-        const { data } = await db.from("google_connections").select("email, last_run_at, last_error").eq("organization_id", who.org).maybeSingle();
-        return json({ configured, connection: data });
+        const { data } = await db.from("google_connections").select("email, connected_by, connected_at, last_run_at, last_error").eq("organization_id", who.org).order("connected_at");
+        const connections = (data ?? []).map(({ connected_by, ...c }: any) => ({ ...c, mine: connected_by === who.user }));
+        return json({ configured, connections });
       }
       case "connect": {
         if (!configured) return json({ error: "Google access hasn't been set up yet." });
@@ -331,9 +364,15 @@ Deno.serve(async (req) => {
         });
         return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` });
       }
-      case "disconnect":
-        await db.from("google_connections").delete().eq("organization_id", who.org);
+      case "disconnect": {
+        // Anyone can disconnect an inbox they connected; an admin can disconnect any.
+        const email = typeof body.email === "string" ? body.email.toLowerCase() : "";
+        const { data: conn } = await db.from("google_connections").select("email, connected_by").eq("organization_id", who.org).eq("email", email).maybeSingle();
+        if (!conn) return json({ error: "That inbox isn't connected." });
+        if (conn.connected_by !== who.user && !who.admin) return json({ error: "Only the person who connected this inbox, or an admin, can disconnect it." });
+        await db.from("google_connections").delete().eq("organization_id", who.org).eq("email", email);
         return json({ ok: true });
+      }
       case "scan":
         return json(await scan(who.org));
       case "add":

@@ -146,9 +146,15 @@ async function reviewProject(access: string, folder: any, force: boolean) {
 }
 
 async function reviewOrg(org: string, force: boolean) {
-  const { data: conn } = await db.from("google_connections").select("*").eq("organization_id", org).maybeSingle();
-  if (!conn) return { connected: false };
-  const access = await accessToken(conn.refresh_token);
+  const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org).order("connected_at");
+  if (!conns?.length) return { connected: false };
+  // Any connected inbox that can reach the Drive folders will do.
+  let access = "";
+  let lastError = "";
+  for (const conn of conns) {
+    try { access = await accessToken(conn.refresh_token); break; } catch (e) { lastError = e instanceof Error ? e.message : "failed"; }
+  }
+  if (!access) return { connected: true, error: lastError };
   const { data: folders } = await db.from("intake_folders").select("*, projects!inner(organization_id)").eq("projects.organization_id", org);
   const results: Record<string, unknown> = {};
   for (const f of folders ?? []) {
