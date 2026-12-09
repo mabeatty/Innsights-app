@@ -37,6 +37,9 @@ export interface DrawFlag {
   resolution: string | null;
   resolved_at: string | null;
   created_at: string;
+  source: "manual" | "auto";
+  fingerprint: string | null;
+  evidence: unknown;
 }
 
 export interface DrawWaiver {

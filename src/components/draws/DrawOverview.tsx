@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { cn } from "@/lib/utils";
 import InvoiceIntake from "./InvoiceIntake";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
+import FlagThread from "./FlagThread";
 import {
   STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
@@ -69,6 +70,7 @@ export default function DrawOverview() {
   const [newVendor, setNewVendor] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<DraftTarget | null>(null);
+  const [openFlag, setOpenFlag] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [p, c, f, w] = await Promise.all([
@@ -144,8 +146,11 @@ export default function DrawOverview() {
     setBusy(false);
   };
 
-  const setStage = (stage: StageKey) =>
-    save(db.from("draw_cycles").update({ stage, stage_dates: moveToStage(cycle.stage_dates, stage, today()) }).eq("id", cycle.id));
+  const setStage = async (stage: StageKey) => {
+    const ok = await save(db.from("draw_cycles").update({ stage, stage_dates: moveToStage(cycle.stage_dates, stage, today()) }).eq("id", cycle.id));
+    // A stage change is a good moment for the automatic review to look again.
+    if (ok) supabase.functions.invoke("review-draws", { body: {} }).then(() => load());
+  };
 
   const saveChecklist = (checklist: ChecklistItem[]) =>
     save(db.from("draw_cycles").update({ checklist }).eq("id", cycle.id));
@@ -158,9 +163,6 @@ export default function DrawOverview() {
     }));
     if (ok) setFlagForm(null);
   };
-
-  const setFlagStatus = (flag: DrawFlag, status: "open" | "resolved") =>
-    save(db.from("draw_flags").update({ status, resolved_at: status === "resolved" ? new Date().toISOString() : null }).eq("id", flag.id));
 
   const cycleWaivers = cycle ? waivers.filter((w) => w.draw_cycle_id === cycle.id) : [];
   const allFlags = selectedProject ? projectFlags(selectedProject.id) : [];
@@ -296,18 +298,21 @@ export default function DrawOverview() {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-foreground">{f.title}</p>
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
-                      <p className="mt-1 text-xs text-muted-foreground">{[f.owner && `Owner: ${f.owner}`, from && `Draw ${from.draw_number}`].filter(Boolean).join(" · ")}</p>
+                      {f.status === "resolved" && f.resolution && <p className="mt-0.5 text-sm text-foreground">Resolved: {f.resolution}</p>}
+                      <p className="mt-1 text-xs text-muted-foreground">{[f.owner && `Owner: ${f.owner}`, from && `Draw ${from.draw_number}`, f.source === "auto" && "Found by automatic review"].filter(Boolean).join(" · ")}</p>
+                      {openFlag === f.id && (
+                        <FlagThread flag={f} canEdit={canEdit} onChanged={load}
+                          onDraftEmail={() => setDraft({ projectId: selectedProject.id, flagId: f.id, label: f.title })} />
+                      )}
                     </div>
                     {canEdit && f.status === "open" && (
                       <Button variant="outline" size="sm" onClick={() => setDraft({ projectId: selectedProject.id, flagId: f.id, label: f.title })}>
                         <Mail className="mr-1 h-4 w-4" />Draft email
                       </Button>
                     )}
-                    {canEdit && (
-                      <Button variant="ghost" size="sm" onClick={() => setFlagStatus(f, f.status === "open" ? "resolved" : "open")}>
-                        {f.status === "open" ? "Resolve" : "Reopen"}
-                      </Button>
-                    )}
+                    <Button variant="ghost" size="sm" onClick={() => setOpenFlag(openFlag === f.id ? null : f.id)}>
+                      {openFlag === f.id ? "Close" : f.status === "open" ? "Discuss" : "History"}
+                    </Button>
                   </li>
                 );
               })}
