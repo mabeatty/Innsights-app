@@ -4,6 +4,7 @@ import { ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const db = supabase as any;
 
@@ -19,6 +20,7 @@ interface Item {
   amount: number | null;
   match_note: string | null;
   mailbox: string | null;
+  invoice_id: string | null;
   created_at: string;
 }
 interface Inbox { email: string; mine: boolean; last_run_at: string | null; last_error: string | null }
@@ -38,6 +40,8 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
   const [status, setStatus] = useState<Status | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
+  // The project chosen for each item before it is added; falls back to the one the scan found.
+  const [chosen, setChosen] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const { data } = await db.from("intake_items").select("*")
@@ -61,8 +65,12 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
     try {
       const result = await call(body);
       if (body.action === "scan" && result.more) toast.info("More files to read. Check again to continue.");
+      if (body.action === "add") toast.success("Added. It's waiting for review under that project.");
+      if (body.action === "assign") toast.success("Moved to that project.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That didn't work.");
+      // A move that didn't happen shouldn't leave the picker showing the new project.
+      if (body.action === "assign") setChosen((c) => { const { [String(body.id)]: _drop, ...rest } = c; return rest; });
     }
     await load();
     setBusy(false);
@@ -86,6 +94,22 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
   const weekAgo = Date.now() - 7 * 86_400_000;
   const added = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo).length;
   const projectName = (id: string | null) => projects.find((p) => p.id === id)?.name ?? "Project unclear";
+  const projectFor = (i: Item) => chosen[i.id] ?? i.project_id ?? "";
+  const recent = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo);
+
+  const add = (i: Item) => {
+    const note = i.status === "not_in_drive" || i.status === "possible_duplicate" ? i.match_note : null;
+    if (note?.includes("already") || note?.includes("Same vendor") || i.status === "possible_duplicate") {
+      if (!window.confirm(`This may already be recorded.\n\n${note ?? ""}\n\nAdd it to ${projectName(projectFor(i))} anyway?`)) return;
+    }
+    run({ action: "add", id: i.id, project_id: projectFor(i) });
+  };
+  const picker = (i: Item, onChange: (id: string) => void) => (
+    <Select value={projectFor(i)} onValueChange={onChange} disabled={busy}>
+      <SelectTrigger aria-label="Project" className="h-8 w-[170px] text-xs"><SelectValue placeholder="Choose project…" /></SelectTrigger>
+      <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+    </Select>
+  );
 
   return (
     <section className="rounded-lg border bg-card">
@@ -141,12 +165,29 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
                 <ExternalLink className="h-4 w-4" />
               </a>
             )}
-            {canEdit && i.source === "drive" && <Button size="sm" variant="outline" disabled={busy} onClick={() => run({ action: "add", id: i.id })}>Add</Button>}
+            {canEdit && picker(i, (id) => setChosen((c) => ({ ...c, [i.id]: id })))}
+            {canEdit && <Button size="sm" variant="outline" disabled={busy || !projectFor(i)} onClick={() => add(i)}>Add to project</Button>}
             {canEdit && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run({ action: "dismiss", id: i.id })}>Dismiss</Button>}
           </li>
         ))}
         {open.length === 0 && <li className="px-4 py-3 text-sm text-muted-foreground">Nothing needs attention.</li>}
       </ul>
+      {recent.length > 0 && (
+        <details className="border-t">
+          <summary className="cursor-pointer px-4 py-2 text-xs text-muted-foreground">Added this week ({recent.length}) · move one to a different project</summary>
+          <ul className="max-h-60 divide-y overflow-y-auto">
+            {recent.map((i) => (
+              <li key={i.id} className="flex items-center gap-3 px-4 py-2">
+                <p className="min-w-0 flex-1 truncate text-sm text-foreground">
+                  {i.vendor ?? i.file_name} <span className="text-muted-foreground">· {money(i.amount)}</span>
+                </p>
+                {canEdit ? picker(i, (id) => { setChosen((c) => ({ ...c, [i.id]: id })); run({ action: "assign", id: i.id, project_id: id }); })
+                  : <span className="text-xs text-muted-foreground">{projectName(i.project_id)}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

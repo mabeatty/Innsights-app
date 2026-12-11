@@ -1,6 +1,6 @@
 // Reads invoices from the Drive draw folders and the connected mailbox (read-only).
 // GET  ?code&state         Google sends the user back here after they approve access.
-// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "dismiss"
+// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "dismiss"
 // The hourly schedule calls "scan" with an x-cron-token header.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { classify, type Known } from "./match.ts";
@@ -108,15 +108,42 @@ async function loadKnown(org: string, projectIds: string[]) {
   return { known, urls };
 }
 
-async function createInvoice(org: string, item: any): Promise<string> {
+async function createInvoice(org: string, item: any, by = "Innsights", stored?: { path: string; url: string | null }): Promise<string> {
+  const fromMail = item.source === "gmail";
   const { data, error } = await db.from("invoices").insert({
     organization_id: org, project_id: item.project_id, vendor_name: item.vendor, invoice_number: item.invoice_number,
     invoice_date: item.invoice_date, amount: item.amount, net_amount: item.amount, status: "Pending — Needs Review",
-    source: "drive", needs_review: true, pdf_url: item.link, drive_url: item.link, notes: `Added from Drive: ${item.file_name}`,
+    source: fromMail ? "email" : "drive", needs_review: true,
+    pdf_url: stored ? stored.url : item.link, pdf_path: stored?.path ?? null, drive_url: fromMail ? null : item.link,
+    notes: fromMail ? `Added from email${item.mailbox ? ` (${item.mailbox})` : ""}: ${item.file_name}` : `Added from Drive: ${item.file_name}`,
   }).select("id").single();
   if (error) throw error;
-  await db.from("invoice_audit_trail").insert({ invoice_id: data.id, action: "Added from Drive scan", performed_by_name: "Innsights", notes: item.file_name });
+  await db.from("invoice_audit_trail").insert({
+    invoice_id: data.id, action: by === "Innsights" ? "Added from Drive scan" : `Added to project from invoice intake`, performed_by_name: by, notes: item.file_name,
+  });
   return data.id;
+}
+
+/** Downloads the PDF an emailed item came from, trying the inbox that received it first. */
+async function mailAttachment(org: string, item: any): Promise<Uint8Array | null> {
+  const [, messageId, partId] = String(item.external_id).split(":");
+  const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org);
+  const ordered = [...(conns ?? [])].sort((a: any, b: any) => Number(b.email === item.mailbox) - Number(a.email === item.mailbox));
+  const base = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+  for (const conn of ordered) {
+    try {
+      const { access_token } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
+      const message = await (await google(access_token, `${base}/${messageId}`)).json();
+      let found: any = null;
+      const walk = (p: any) => { if (String(p.partId) === partId && p.body?.attachmentId) found = p; p.parts?.forEach(walk); };
+      walk(message.payload);
+      if (!found) continue;
+      const att = await (await google(access_token, `${base}/${messageId}/attachments/${found.body.attachmentId}`)).json();
+      const bin = atob(att.data.replace(/-/g, "+").replace(/_/g, "/"));
+      return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    } catch { /* try the next inbox */ }
+  }
+  return null;
 }
 
 async function scan(org: string) {
@@ -292,6 +319,13 @@ async function scan(org: string) {
   }
 }
 
+/** The project id, if it belongs to this organisation. */
+async function ownProject(org: string, id: unknown): Promise<string | null> {
+  if (typeof id !== "string" || !id) return null;
+  const { data } = await db.from("projects").select("id").eq("id", id).eq("organization_id", org).maybeSingle();
+  return data?.id ?? null;
+}
+
 /** The signed-in staff member making the request, or null. Consultants and view-only users are refused. */
 async function staff(req: Request) {
   const jwt = req.headers.get("Authorization")?.replace(/^Bearer /i, "");
@@ -383,9 +417,41 @@ Deno.serve(async (req) => {
           await db.from("intake_items").update({ status: "dismissed" }).eq("id", item.id);
           return json({ ok: true });
         }
-        if (item.source !== "drive" || !["possible_duplicate", "needs_review"].includes(item.status)) return json({ error: "This item can't be added." });
-        const invoice_id = await createInvoice(who.org, item);
-        await db.from("intake_items").update({ status: "added", invoice_id }).eq("id", item.id);
+        if (!["possible_duplicate", "needs_review", "not_in_drive"].includes(item.status)) return json({ error: "This item can't be added." });
+        const project_id = await ownProject(who.org, body.project_id ?? item.project_id);
+        if (!project_id) return json({ error: "Choose the project this invoice belongs to." });
+        const { data: profile } = await db.from("profiles").select("first_name, last_name").eq("user_id", who.user).maybeSingle();
+        const by = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Team member";
+        let stored: { path: string; url: string | null } | undefined;
+        if (item.source === "gmail") {
+          const bytes = await mailAttachment(who.org, item);
+          if (!bytes) return json({ error: "Couldn't fetch the PDF from the inbox it arrived in. Open the email and upload the invoice directly." });
+          const path = `${project_id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${String(item.file_name ?? "invoice.pdf").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+          const up = await db.storage.from("invoices").upload(path, bytes, { contentType: "application/pdf", upsert: false });
+          if (up.error) return json({ error: "The PDF couldn't be saved. Try again." });
+          const { data: signed } = await db.storage.from("invoices").createSignedUrl(path, 60 * 60 * 24 * 30);
+          stored = { path, url: signed?.signedUrl ?? null };
+        }
+        const invoice_id = await createInvoice(who.org, { ...item, project_id }, by, stored);
+        await db.from("intake_items").update({ status: "added", invoice_id, project_id }).eq("id", item.id);
+        return json({ ok: true });
+      }
+      case "assign": {
+        // Move something already added to a different project, while it is still waiting for review.
+        const { data: item } = await db.from("intake_items").select("*").eq("id", body.id).eq("organization_id", who.org).maybeSingle();
+        if (!item) return json({ error: "Not found" }, 404);
+        const project_id = await ownProject(who.org, body.project_id);
+        if (!project_id) return json({ error: "Choose a project." });
+        if (item.invoice_id) {
+          const { data: inv } = await db.from("invoices").select("id, status, project_id, pdf_path").eq("id", item.invoice_id).eq("organization_id", who.org).maybeSingle();
+          if (!inv) return json({ error: "That invoice no longer exists." });
+          if (!/^pending/i.test(inv.status)) return json({ error: `This invoice is already ${inv.status}, so it can't be moved from here.` });
+          if (inv.project_id !== project_id) {
+            await db.from("invoices").update({ project_id }).eq("id", inv.id);
+            await db.from("invoice_audit_trail").insert({ invoice_id: inv.id, action: "Moved to another project", performed_by_name: "Invoice intake", notes: `${inv.project_id} → ${project_id}` });
+          }
+        }
+        await db.from("intake_items").update({ project_id }).eq("id", item.id);
         return json({ ok: true });
       }
       default:
