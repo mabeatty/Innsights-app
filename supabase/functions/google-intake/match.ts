@@ -26,6 +26,16 @@ export function classify(doc: Doc, known: Known[]): Verdict {
     sameAmount(k) && (sameNumber(k) || (num.length > 3 && (k.text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").includes(num))));
   if (exact) return { kind: "matched", note: exact.label };
 
+  // Same vendor and amount, and no invoice number that says they differ: the same bill, filed under a looser name or without its number.
+  // A charge that already recurs (the same vendor and amount several times) proves nothing without a number, so it is left for a person.
+  // "S4453062.003" is the same invoice as "S4453062": a number that only adds a suffix doesn't make them differ.
+  const clash = (k: Known) => {
+    const other = numberKey(k.number);
+    return num !== "" && other !== "" && !other.startsWith(num) && !num.startsWith(other);
+  };
+  const alike = known.filter((k) => vendorSimilar(doc.vendor, k.vendor) && sameAmount(k) && !clash(k));
+  if (alike.length === 1) return { kind: "matched", note: alike[0].label };
+
   const close = known.find((k) => vendorSimilar(doc.vendor, k.vendor) && (sameAmount(k) || sameNumber(k)));
   if (close) {
     return { kind: "possible_duplicate", note: `${sameAmount(close) ? "Same vendor and amount" : "Same vendor and invoice number, different amount"}: ${close.label}` };

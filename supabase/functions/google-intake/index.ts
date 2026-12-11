@@ -1,9 +1,9 @@
 // Reads invoices from the Drive draw folders and the connected mailbox (read-only).
 // GET  ?code&state         Google sends the user back here after they approve access.
-// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "dismiss"
+// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "refile" | "dismiss"
 // The hourly schedule calls "scan" with an x-cron-token header.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { classify, type Known } from "./match.ts";
+import { classify, numberKey, vendorSimilar, type Known } from "./match.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -146,7 +146,36 @@ async function mailAttachment(org: string, item: any): Promise<Uint8Array | null
   return null;
 }
 
+/** Re-checks everything still waiting in the list against what is recorded now, so bills already filed drop off. Needs no Google access. */
+async function refile(org: string): Promise<number> {
+  const { data: projs } = await db.from("projects").select("id").eq("organization_id", org);
+  const { known } = await loadKnown(org, (projs ?? []).map((p: any) => p.id));
+  const { data: open } = await db.from("intake_items").select("*").eq("organization_id", org)
+    .in("status", ["not_in_drive", "possible_duplicate", "needs_review"]).order("created_at");
+  let filed = 0;
+  const mark = async (id: string, status: string, note: string) => {
+    await db.from("intake_items").update({ status, match_note: note.slice(0, 400) }).eq("id", id);
+    filed++;
+  };
+  const keep: any[] = [];
+  for (const i of open ?? []) {
+    if (i.amount == null || !i.vendor) { keep.push(i); continue; }
+    if (Number(i.amount) === 0) { await mark(i.id, "ignored", "No amount due"); continue; }
+    const pool = known.filter((k) => !i.project_id || !k.project_id || k.project_id === i.project_id);
+    const verdict = classify({ vendor: i.vendor, number: i.invoice_number, amount: Number(i.amount) }, pool);
+    if (verdict.kind === "matched") { await mark(i.id, "matched", `Already recorded: ${verdict.note}`); continue; }
+    // The same bill arriving twice (two inboxes, a forward) is listed once.
+    const twin = keep.find((k) => vendorSimilar(k.vendor, i.vendor) && Number(k.amount) === Number(i.amount)
+      && numberKey(k.invoice_number) === numberKey(i.invoice_number) && (k.invoice_date ?? "") === (i.invoice_date ?? "")
+      && (!k.project_id || !i.project_id || k.project_id === i.project_id));
+    if (twin) { await mark(i.id, "matched", `Same bill as ${twin.file_name ?? "another item"}, already in this list`); continue; }
+    keep.push(i);
+  }
+  return filed;
+}
+
 async function scan(org: string) {
+  await refile(org).catch((e) => console.error("google-intake refile", e));
   const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org).order("connected_at");
   if (!conns?.length) return { connected: false };
   const started = Date.now();
@@ -409,6 +438,8 @@ Deno.serve(async (req) => {
       }
       case "scan":
         return json(await scan(who.org));
+      case "refile":
+        return json({ filed: await refile(who.org) });
       case "add":
       case "dismiss": {
         const { data: item } = await db.from("intake_items").select("*").eq("id", body.id).eq("organization_id", who.org).maybeSingle();
@@ -434,6 +465,7 @@ Deno.serve(async (req) => {
         }
         const invoice_id = await createInvoice(who.org, { ...item, project_id }, by, stored);
         await db.from("intake_items").update({ status: "added", invoice_id, project_id }).eq("id", item.id);
+        await refile(who.org).catch((e) => console.error("google-intake refile", e));
         return json({ ok: true });
       }
       case "assign": {

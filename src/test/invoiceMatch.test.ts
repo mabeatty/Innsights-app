@@ -25,4 +25,21 @@ describe("invoice matching", () => {
     const line = [{ vendor: "Amex", number: null, amount: 52, text: "Invoice HIR01574755", label: "Draw 12" }];
     expect(classify({ vendor: "Hireology", number: "HIR01574755", amount: 52 }, line).kind).toBe("matched");
   });
+  it("matches the same vendor and amount when the number is missing or looser", () => {
+    const rec = [{ vendor: "Life Fitness", number: null, amount: 49978.96, label: "draw line 102 (Life Fitness)" }];
+    expect(classify({ vendor: "Life Fitness", number: "8472570", amount: 49978.96 }, rec).kind).toBe("matched");
+    const inv = [{ vendor: "Active Plumbing Supply", number: "S4453062", amount: 107637.78, label: "invoice" }];
+    expect(classify({ vendor: "Active Plumbing Supply BR1", number: "S4453062.003", amount: 107637.78 }, inv).kind).toBe("matched");
+  });
+  it("does not treat a recurring charge as filed without its number", () => {
+    const fees = [
+      { vendor: "Witness Development", number: null, amount: 7500, label: "draw line 1" },
+      { vendor: "Witness Development", number: null, amount: 7500, label: "draw line 2" },
+    ];
+    expect(classify({ vendor: "Witness Development", number: "1264", amount: 7500 }, fees).kind).not.toBe("matched");
+  });
+  it("keeps same-amount bills with different numbers apart", () => {
+    const rec = [{ vendor: "Michele's Cleaning Services", number: "INVLE40", amount: 125, label: "invoice INVLE40" }];
+    expect(classify({ vendor: "Michele's Cleaning Services LLC", number: "INVLE41", amount: 125 }, rec).kind).toBe("possible_duplicate");
+  });
 });

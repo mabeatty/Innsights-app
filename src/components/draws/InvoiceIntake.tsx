@@ -44,6 +44,8 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
   const [chosen, setChosen] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
+    // Anything already recorded since the last look leaves the list before it is shown.
+    if (canEdit) { try { await call({ action: "refile" }); } catch { /* the list still loads */ } }
     const { data } = await db.from("intake_items").select("*")
       .in("status", ["possible_duplicate", "needs_review", "not_in_drive", "added"])
       .order("created_at", { ascending: false }).limit(500);
