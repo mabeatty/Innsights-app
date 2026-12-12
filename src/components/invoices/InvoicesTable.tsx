@@ -4,13 +4,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import DatePickerInput from "@/components/ui/date-picker-input";
 import { Plus, Search, Mail, Stamp, Files, X } from "lucide-react";
 import { format } from "date-fns";
-import { Invoice, INVOICE_STATUSES, statusBadgeClasses, formatCurrency } from "./types";
+import { Invoice, INVOICE_STATUSES, formatCurrency } from "./types";
 import { useIntake, assignLines, savedLines } from "./useIntake";
 import DivisionSplit, { splitReady, type SplitLine } from "./DivisionSplit";
 import { toast } from "sonner";
@@ -204,16 +203,14 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
 
       {/* Table */}
       <div className="border rounded-md overflow-x-auto">
-        <Table className="min-w-[1000px]">
+        <Table className="min-w-[820px]">
           <TableHeader>
             <TableRow>
               {!hideProjectColumn && <TableHead>Project</TableHead>}
               <TableHead>Vendor</TableHead>
-              <TableHead>Invoice #</TableHead>
               <TableHead className="whitespace-nowrap">Invoice Date</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Division</TableHead>
-              <TableHead>Status</TableHead>
               <TableHead>Lien Waiver</TableHead>
               {incoming.length > 0 && <TableHead className="w-[1%]" />}
             </TableRow>
@@ -231,14 +228,10 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                   <button onClick={() => intake.openPdf(i)} className="block max-w-full truncate text-left font-medium hover:underline" title="Open the invoice">{i.vendor ?? i.file_name}</button>
                   {i.match_note && <span className="block truncate text-[11px] text-muted-foreground" title={i.match_note}>{i.match_note.replace(/ — May already be recorded\./, " ·")}</span>}
                 </TableCell>
-                <TableCell className="text-xs">{i.invoice_number || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
                 <TableCell className="py-1.5">
                   <DivisionSplit lines={intake.linesFor(i)} onChange={(l) => intake.setLines(i, l)} billed={i.amount} reading={intake.isReading(i)} disabled={intake.busy} />
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline" className="whitespace-nowrap border-amber-300 text-[10px] text-amber-700 dark:text-amber-400">{INCOMING}</Badge>
                 </TableCell>
                 <TableCell />
                 <TableCell className="whitespace-nowrap py-1.5 text-right">
@@ -250,8 +243,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 </TableCell>
               </TableRow>
             ))}
-            {loading && <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-6 text-sm">Loading…</TableCell></TableRow>}
-            {!loading && filtered.length === 0 && incoming.length === 0 && <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-6 text-sm">No invoices.</TableCell></TableRow>}
+            {loading && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-6 text-sm">Loading…</TableCell></TableRow>}
+            {!loading && filtered.length === 0 && incoming.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-6 text-sm">No invoices.</TableCell></TableRow>}
             {filtered.map((i) => (
               <TableRow key={i.id} className="cursor-pointer" onClick={() => setSelectedId(i.id)}>
                 {!hideProjectColumn && <TableCell className="text-xs">{i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}</TableCell>}
@@ -259,9 +252,9 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                   <span className="flex items-center gap-1.5">
                     {i.vendor_name || "—"}
                     {i.tax_exempt && <Stamp className="h-3 w-3 text-emerald-600 shrink-0" aria-label="Tax exempt" />}
+                    {i.source === "email" && <Mail className="h-3 w-3 text-muted-foreground shrink-0" aria-label="Via email" />}
                   </span>
                 </TableCell>
-                <TableCell className="text-xs">{i.invoice_number || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
                 <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
@@ -269,12 +262,6 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                     ? <DivisionSplit lines={placing[i.id] ?? suggested[i.id] ?? []} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
                         billed={i.amount} saveLabel="Place on draw" onSave={() => placeLines(i.id, placing[i.id] ?? suggested[i.id] ?? [])} />
                     : <span className="block max-w-[170px] truncate" title={i.budget_line_item ?? ""}>{i.budget_line_item || "—"}</span>}
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1">
-                    <Badge variant="outline" className={`${statusBadgeClasses(i.status)} whitespace-nowrap text-[10px]`} title={i.status}>{i.status.replace(/^Pending — /, "")}</Badge>
-                    {i.source === "email" && <Mail className="h-3 w-3 text-muted-foreground" aria-label="Via email" />}
-                  </div>
                 </TableCell>
                 <TableCell>
                   {i.type === "Hard Cost — GC Draw" && (
