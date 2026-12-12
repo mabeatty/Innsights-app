@@ -124,8 +124,8 @@ async function createInvoice(org: string, item: any, by = "Innsights", stored?: 
   return data.id;
 }
 
-/** Downloads the PDF an emailed item came from, trying the inbox that received it first. */
-async function mailAttachment(org: string, item: any): Promise<Uint8Array | null> {
+/** The PDF an emailed item came from as base64, trying the inbox that received it first. Never decoded here, so large files stay light. */
+async function mailAttachmentB64(org: string, item: any): Promise<string | null> {
   const [, messageId, partId] = String(item.external_id).split(":");
   const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org);
   const ordered = [...(conns ?? [])].sort((a: any, b: any) => Number(b.email === item.mailbox) - Number(a.email === item.mailbox));
@@ -139,11 +139,16 @@ async function mailAttachment(org: string, item: any): Promise<Uint8Array | null
       walk(message.payload);
       if (!found) continue;
       const att = await (await google(access_token, `${base}/${messageId}/attachments/${found.body.attachmentId}`)).json();
-      const bin = atob(att.data.replace(/-/g, "+").replace(/_/g, "/"));
-      return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const b64 = String(att.data).replace(/-/g, "+").replace(/_/g, "/");
+      return b64 + "=".repeat((4 - (b64.length % 4)) % 4);
     } catch { /* try the next inbox */ }
   }
   return null;
+}
+
+async function mailAttachment(org: string, item: any): Promise<Uint8Array | null> {
+  const b64 = await mailAttachmentB64(org, item);
+  return b64 ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) : null;
 }
 
 /** Re-checks everything still waiting in the list against what is recorded now, so bills already filed drop off. Needs no Google access. */
@@ -444,9 +449,9 @@ Deno.serve(async (req) => {
         // The emailed invoice itself, so it opens without needing to be signed in to the inbox it arrived in.
         const { data: item } = await db.from("intake_items").select("*").eq("id", body.id).eq("organization_id", who.org).maybeSingle();
         if (!item || item.source !== "gmail") return json({ error: "Not found" }, 404);
-        const bytes = await mailAttachment(who.org, item);
-        if (!bytes) return json({ error: "Couldn't fetch the PDF from the inbox it arrived in." });
-        return json({ pdf: toBase64(bytes) });
+        const pdf = await mailAttachmentB64(who.org, item);
+        if (!pdf) return json({ error: "Couldn't fetch the PDF from the inbox it arrived in." });
+        return json({ pdf });
       }
       case "add":
       case "dismiss": {
