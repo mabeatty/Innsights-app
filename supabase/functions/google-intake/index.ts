@@ -1,6 +1,6 @@
 // Reads invoices from the Drive draw folders and the connected mailbox (read-only).
 // GET  ?code&state         Google sends the user back here after they approve access.
-// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "refile" | "pdf" | "dismiss"
+// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "division" | "refile" | "pdf" | "dismiss"
 // The hourly schedule calls "scan" with an x-cron-token header.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { classify, numberKey, vendorSimilar, type Known } from "./match.ts";
@@ -108,7 +108,46 @@ async function loadKnown(org: string, projectIds: string[]) {
   return { known, urls };
 }
 
-async function createInvoice(org: string, item: any, by = "Innsights", stored?: { path: string; url: string | null }): Promise<string> {
+interface Division { number: string; name: string; cost_type: "hard" | "soft" | null }
+/** A division chosen in the app: the number and name are required, the cost type only when known. */
+function cleanDivision(d: any): Division | null {
+  const number = typeof d?.number === "string" ? d.number.trim() : "";
+  const name = typeof d?.name === "string" ? d.name.trim() : "";
+  if (!number || !name || number.length > 12 || name.length > 120) return null;
+  return { number, name, cost_type: d.cost_type === "hard" || d.cost_type === "soft" ? d.cost_type : null };
+}
+
+/** Puts an invoice on its division line, the way an uploaded invoice is: the line the draw's AIA reads, and the approval steps that release it. */
+async function routeToDivision(inv: any, division: Division) {
+  const amount = Number(inv.amount ?? 0);
+  const { count } = await db.from("budget_transactions").select("id", { count: "exact", head: true }).eq("project_id", inv.project_id);
+  const { error: liErr } = await db.from("invoice_line_items").insert({
+    invoice_id: inv.id, category: `${division.number} \u2014 ${division.name}`, amount, retainage_amount: 0, net_amount: amount,
+  });
+  if (liErr) throw liErr;
+  const { error: txErr } = await db.from("budget_transactions").insert({
+    project_id: inv.project_id, invoice_id: inv.id, transaction_group_id: crypto.randomUUID(), transaction_type: "Vendor Invoice",
+    transaction_number: (count ?? 0) + 1, date: inv.invoice_date ?? new Date().toISOString().slice(0, 10), payee: inv.vendor_name,
+    division_number: division.number, division_name: division.name, description: "", amount, retainage_percent: 0, retainage_amount: 0,
+    net_amount: amount, status: "Pending", notes: null, document_url: inv.pdf_url,
+  });
+  if (txErr) throw txErr;
+  await db.from("invoices").update({
+    budget_line_item: `${division.number} \u2014 ${division.name}`,
+    cost_type: division.cost_type === "hard" ? "Hard Cost" : division.cost_type === "soft" ? "Soft Cost" : null,
+  }).eq("id", inv.id);
+  // The same approval steps an uploaded invoice gets, so it can be approved and then flow to the draw.
+  const { count: steps } = await db.from("invoice_approvals").select("id", { count: "exact", head: true }).eq("invoice_id", inv.id);
+  if (!steps) {
+    const { data: approvers } = await db.from("project_approvers").select("role, approver_id").eq("project_id", inv.project_id);
+    const by = Object.fromEntries((approvers ?? []).map((a: any) => [a.role, a.approver_id]));
+    await db.from("invoice_approvals").insert(["project_manager", "project_lead"].map((role) => ({
+      invoice_id: inv.id, approver_role: role, approver_id: by[role] ?? null, status: "Pending",
+    })));
+  }
+}
+
+async function createInvoice(org: string, item: any, by = "Innsights", stored?: { path: string; url: string | null }, division?: Division): Promise<string> {
   const fromMail = item.source === "gmail";
   const { data, error } = await db.from("invoices").insert({
     organization_id: org, project_id: item.project_id, vendor_name: item.vendor, invoice_number: item.invoice_number,
@@ -119,10 +158,20 @@ async function createInvoice(org: string, item: any, by = "Innsights", stored?: 
     notes: fromMail
       ? `Added from email${item.mailbox ? ` (${item.mailbox})` : ""}: ${[String(item.match_note ?? "").replace(/ \u2014 May already be recorded\..*$/, ""), item.file_name].filter(Boolean).join(" \u00b7 ")}`
       : `Added from Drive: ${item.file_name}`,
-  }).select("id").single();
+  }).select("id, project_id, vendor_name, invoice_date, amount, pdf_url").single();
   if (error) throw error;
+  if (division) {
+    try { await routeToDivision(data, division); }
+    catch (e) {
+      // Never leave an invoice that has no division line behind.
+      await db.from("budget_transactions").delete().eq("invoice_id", data.id);
+      await db.from("invoice_line_items").delete().eq("invoice_id", data.id);
+      await db.from("invoices").delete().eq("id", data.id);
+      throw e;
+    }
+  }
   await db.from("invoice_audit_trail").insert({
-    invoice_id: data.id, action: by === "Innsights" ? "Added from Drive scan" : `Added to project from invoice intake`, performed_by_name: by, notes: item.file_name,
+    invoice_id: data.id, action: by === "Innsights" ? "Added from Drive scan" : `Added to project from invoice intake`, performed_by_name: by, notes: division ? `${item.file_name} \u00b7 division ${division.number}` : item.file_name,
   });
   return data.id;
 }
@@ -276,8 +325,8 @@ async function scan(org: string) {
         const doc = { vendor: x.vendor_name, number: x.invoice_number, amount: x.amount };
         const verdict = classify(doc, near(f.project_id));
         if (verdict.kind === "new") {
-          const invoice_id = await createInvoice(org, item);
-          await record({ ...item, status: "added", invoice_id });
+          // Nothing is filed without a division line, so it waits in the list like an emailed bill.
+          await record({ ...item, status: "not_in_drive", match_note: "In the draw folder but not in Innsights" });
         } else {
           await record({ ...item, status: verdict.kind, match_note: verdict.note });
         }
@@ -478,6 +527,8 @@ Deno.serve(async (req) => {
         if (!["possible_duplicate", "needs_review", "not_in_drive"].includes(item.status)) return json({ error: "This item can't be added." });
         const project_id = await ownProject(who.org, body.project_id ?? item.project_id);
         if (!project_id) return json({ error: "Choose the project this invoice belongs to." });
+        const division = cleanDivision(body.division);
+        if (!division) return json({ error: "Choose the division line this invoice belongs to." });
         const { data: profile } = await db.from("profiles").select("first_name, last_name").eq("user_id", who.user).maybeSingle();
         const by = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Team member";
         let stored: { path: string; url: string | null } | undefined;
@@ -490,9 +541,23 @@ Deno.serve(async (req) => {
           const { data: signed } = await db.storage.from("invoices").createSignedUrl(path, 60 * 60 * 24 * 30);
           stored = { path, url: signed?.signedUrl ?? null };
         }
-        const invoice_id = await createInvoice(who.org, { ...item, project_id }, by, stored);
+        const invoice_id = await createInvoice(who.org, { ...item, project_id }, by, stored, division);
         await db.from("intake_items").update({ status: "added", invoice_id, project_id }).eq("id", item.id);
         await refile(who.org).catch((e) => console.error("google-intake refile", e));
+        return json({ ok: true });
+      }
+      case "division": {
+        // Put an invoice that was added without a division on one, so it can reach the draw.
+        const division = cleanDivision(body.division);
+        if (!division) return json({ error: "Choose the division line." });
+        const { data: inv } = await db.from("invoices").select("id, project_id, vendor_name, invoice_date, amount, pdf_url, status")
+          .eq("id", body.invoice_id).eq("organization_id", who.org).maybeSingle();
+        if (!inv) return json({ error: "Not found" }, 404);
+        if (!/^pending/i.test(inv.status)) return json({ error: `This invoice is already ${inv.status}, so it can't be changed from here.` });
+        const { count } = await db.from("budget_transactions").select("id", { count: "exact", head: true }).eq("invoice_id", inv.id);
+        if (count) return json({ error: "This invoice already has a division line." });
+        await routeToDivision(inv, division);
+        await db.from("invoice_audit_trail").insert({ invoice_id: inv.id, action: "Division set", performed_by: who.user, performed_by_name: "Invoice intake", notes: `${division.number} \u2014 ${division.name}` });
         return json({ ok: true });
       }
       case "assign": {

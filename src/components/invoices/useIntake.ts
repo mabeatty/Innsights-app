@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { divisionFor } from "./DivisionPicker";
 
 const db = supabase as any;
 
@@ -29,6 +30,15 @@ async function call(body: Record<string, unknown>) {
   return data;
 }
 
+/** Puts an invoice that has no division line on one, so it can reach the draw's AIA. */
+export async function assignDivision(invoiceId: string, number: string) {
+  const d = divisionFor(number);
+  if (!d) throw new Error("Choose the division line.");
+  await call({ action: "division", invoice_id: invoiceId, division: d });
+}
+
+const words = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+
 /** New bills found in email and Drive that aren't in Innsights yet, and what can be done with them. */
 export function useIntake(enabled: boolean, onChanged: () => void) {
   const [status, setStatus] = useState<IntakeStatus | null>(null);
@@ -36,6 +46,27 @@ export function useIntake(enabled: boolean, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   // The project chosen for each item before it is added; falls back to the one the scan found.
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [division, setDivision] = useState<Record<string, string>>({});
+  // The division each vendor has most often been billed to, offered as the starting choice.
+  const [usual, setUsual] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!enabled) return;
+    (async () => {
+      const counts: Record<string, Record<string, number>> = {};
+      for (let from = 0; from < 10000; from += 1000) {
+        const { data } = await db.from("budget_transactions").select("payee, division_number").not("division_number", "is", null).order("id").range(from, from + 999);
+        for (const t of data ?? []) {
+          const k = words(t.payee);
+          if (k) counts[k] = { ...counts[k], [t.division_number]: (counts[k]?.[t.division_number] ?? 0) + 1 };
+        }
+        if ((data ?? []).length < 1000) break;
+      }
+      const best: Record<string, string> = {};
+      for (const [k, c] of Object.entries(counts)) best[k] = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+      setUsual(best);
+    })().catch(() => {});
+  }, [enabled]);
 
   const load = useCallback(async () => {
     if (!enabled) return;
@@ -98,10 +129,12 @@ export function useIntake(enabled: boolean, onChanged: () => void) {
 
   const projectFor = (i: IntakeItem) => chosen[i.id] ?? i.project_id ?? "";
   const choose = (i: IntakeItem, project: string) => setChosen((c) => ({ ...c, [i.id]: project }));
-  const add = (i: IntakeItem) => run({ action: "add", id: i.id, project_id: projectFor(i) });
+  const divisionOf = (i: IntakeItem) => division[i.id] ?? usual[words(i.vendor)] ?? "";
+  const chooseDivision = (i: IntakeItem, number: string) => setDivision((d) => ({ ...d, [i.id]: number }));
+  const add = (i: IntakeItem) => run({ action: "add", id: i.id, project_id: projectFor(i), division: divisionFor(divisionOf(i)) });
   const dismiss = (i: IntakeItem) => run({ action: "dismiss", id: i.id });
 
-  return { status, items, busy, run, connect, openPdf, projectFor, choose, add, dismiss };
+  return { status, items, busy, run, connect, openPdf, projectFor, choose, divisionOf, chooseDivision, add, dismiss };
 }
 
 export type Intake = ReturnType<typeof useIntake>;
