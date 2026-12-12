@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import DatePickerInput from "@/components/ui/date-picker-input";
-import { Plus, Search, Mail, Stamp, Files, X } from "lucide-react";
+import { Plus, Search, Mail, Stamp, X } from "lucide-react";
 import { format } from "date-fns";
 import { Invoice, INVOICE_STATUSES, formatCurrency } from "./types";
 import { useIntake, assignLines, savedLines } from "./useIntake";
@@ -61,8 +60,6 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [projectFilter, setProjectFilter] = useState<string>("all");
-  const [from, setFrom] = useState<Date | undefined>(undefined);
-  const [to, setTo] = useState<Date | undefined>(undefined);
   const [search, setSearch] = useState("");
 
   const canUpload = accessLevel !== "view" && !isConsultant;
@@ -132,15 +129,13 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
       else if (statusFilter === "all") { if ((FINISHED.includes(i.status) || drawn.has(i.id)) && !search) return false; }
       else if (statusFilter !== EVERYTHING && i.status !== statusFilter) return false;
       if (projectFilter !== "all" && i.project_id !== projectFilter) return false;
-      if (from && (!i.invoice_date || new Date(i.invoice_date) < from)) return false;
-      if (to && (!i.invoice_date || new Date(i.invoice_date) > to)) return false;
       if (search) {
         const s = search.toLowerCase();
         if (!(i.vendor_name?.toLowerCase().includes(s) || i.invoice_number?.toLowerCase().includes(s))) return false;
       }
       return true;
     });
-  }, [invoices, drawn, statusFilter, projectFilter, from, to, search]);
+  }, [invoices, drawn, statusFilter, projectFilter, search]);
 
   const placeLines = async (invoiceId: string, lines: SplitLine[]) => {
     try {
@@ -157,13 +152,11 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     const s = search.toLowerCase();
     return intake.items.filter((i) => {
       if (projectFilter !== "all" && intake.projectFor(i) !== projectFilter) return false;
-      if (from && (!i.invoice_date || new Date(i.invoice_date) < from)) return false;
-      if (to && (!i.invoice_date || new Date(i.invoice_date) > to)) return false;
       if (s && !((i.vendor ?? "").toLowerCase().includes(s) || (i.invoice_number ?? "").toLowerCase().includes(s))) return false;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intake.items, statusFilter, projectFilter, from, to, search]);
+  }, [intake.items, statusFilter, projectFilter, search]);
 
   return (
     <div className="space-y-4">
@@ -190,12 +183,9 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
             </SelectContent>
           </Select>
         )}
-        <DatePickerInput value={from} onChange={setFrom} placeholder="From" />
-        <DatePickerInput value={to} onChange={setTo} placeholder="To" />
         {canUpload && (
           <div className="ml-auto flex items-center gap-2">
-            {!projectId && <InboxMenu intake={intake} />}
-            <Button variant="outline" onClick={() => setBatchOpen(true)} className="gap-1.5 h-9"><Files className="h-3.5 w-3.5" />Upload Multiple</Button>
+            <InboxMenu intake={intake} showInboxes={!projectId} onUploadMultiple={() => setBatchOpen(true)} />
             <Button onClick={() => setUploadOpen(true)} className="gap-1.5 h-9"><Plus className="h-3.5 w-3.5" />Upload Invoice</Button>
           </div>
         )}
