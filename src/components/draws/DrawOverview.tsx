@@ -291,7 +291,6 @@ export default function DrawOverview() {
             </div>
             {canEdit && <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground hover:text-foreground" disabled={busy} onClick={startNextDraw}><Plus className="mr-1 h-4 w-4" />Draw {history[0].draw_number + 1}</Button>}
           </div>
-          {cycle.summary && <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{cycle.summary}</p>}
 
           {/* Where the draw stands: one slim row, in the same pill style as the page tabs. Dates show on hover and on the current step. */}
           <ol className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-foreground/[0.05] p-1">
