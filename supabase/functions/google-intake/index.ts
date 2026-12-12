@@ -115,7 +115,10 @@ async function createInvoice(org: string, item: any, by = "Innsights", stored?: 
     invoice_date: item.invoice_date, amount: item.amount, net_amount: item.amount, status: "Pending — Needs Review",
     source: fromMail ? "email" : "drive", needs_review: true,
     pdf_url: stored ? stored.url : item.link, pdf_path: stored?.path ?? null, drive_url: fromMail ? null : item.link,
-    notes: fromMail ? `Added from email${item.mailbox ? ` (${item.mailbox})` : ""}: ${item.file_name}` : `Added from Drive: ${item.file_name}`,
+    // For emailed bills the note keeps who sent it, the subject and the inbox, so the invoice carries what the hopper showed.
+    notes: fromMail
+      ? `Added from email${item.mailbox ? ` (${item.mailbox})` : ""}: ${[String(item.match_note ?? "").replace(/ \u2014 May already be recorded\..*$/, ""), item.file_name].filter(Boolean).join(" \u00b7 ")}`
+      : `Added from Drive: ${item.file_name}`,
   }).select("id").single();
   if (error) throw error;
   await db.from("invoice_audit_trail").insert({
