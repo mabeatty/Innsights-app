@@ -206,10 +206,10 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
         <Table className="min-w-[820px]">
           <TableHeader>
             <TableRow>
-              {!hideProjectColumn && <TableHead>Project</TableHead>}
               <TableHead>Vendor</TableHead>
               <TableHead className="whitespace-nowrap">Invoice Date</TableHead>
               <TableHead className="text-right">Amount</TableHead>
+              {!hideProjectColumn && <TableHead>Project</TableHead>}
               <TableHead>Division</TableHead>
               <TableHead>Lien Waiver</TableHead>
               {incoming.length > 0 && <TableHead className="w-[1%]" />}
@@ -218,18 +218,18 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
           <TableBody>
             {incoming.map((i) => (
               <TableRow key={i.id}>
-                <TableCell className="py-1.5">
-                  <Select value={intake.projectFor(i)} onValueChange={(v) => intake.choose(i, v)} disabled={intake.busy}>
-                    <SelectTrigger aria-label="Project" className="h-7 w-[150px] rounded-full border-0 bg-foreground/[0.05] px-3 text-xs shadow-none"><SelectValue placeholder="Choose project…" /></SelectTrigger>
-                    <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectLabel(p.name, p.hotel_name)}</SelectItem>)}</SelectContent>
-                  </Select>
-                </TableCell>
                 <TableCell className="max-w-[320px] text-xs">
                   <button onClick={() => intake.openPdf(i)} className="block max-w-full truncate text-left font-medium hover:underline" title="Open the invoice">{i.vendor ?? i.file_name}</button>
                   {i.match_note && <span className="block truncate text-[11px] text-muted-foreground" title={i.match_note}>{i.match_note.replace(/ — May already be recorded\./, " ·")}</span>}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
+                <TableCell className="py-1.5">
+                  <Select value={intake.projectFor(i)} onValueChange={(v) => intake.choose(i, v)} disabled={intake.busy}>
+                    <SelectTrigger aria-label="Project" className="h-7 w-[150px] rounded-full border-0 bg-foreground/[0.05] px-3 text-xs shadow-none"><SelectValue placeholder="Choose project…" /></SelectTrigger>
+                    <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectLabel(p.name, p.hotel_name)}</SelectItem>)}</SelectContent>
+                  </Select>
+                </TableCell>
                 <TableCell className="py-1.5">
                   <DivisionSplit lines={intake.linesFor(i)} onChange={(l) => intake.setLines(i, l)} billed={i.amount} reading={intake.isReading(i)} disabled={intake.busy} />
                 </TableCell>
@@ -247,7 +247,6 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
             {!loading && filtered.length === 0 && incoming.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-6 text-sm">No invoices.</TableCell></TableRow>}
             {filtered.map((i) => (
               <TableRow key={i.id} className="cursor-pointer" onClick={() => setSelectedId(i.id)}>
-                {!hideProjectColumn && <TableCell className="text-xs">{i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}</TableCell>}
                 <TableCell className="text-xs font-medium">
                   <span className="flex items-center gap-1.5">
                     {i.vendor_name || "—"}
@@ -257,6 +256,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
+                {!hideProjectColumn && <TableCell className="text-xs">{i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}</TableCell>}
                 <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
                   {unrouted.has(i.id) && canUpload
                     ? <DivisionSplit lines={placing[i.id] ?? suggested[i.id] ?? []} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
