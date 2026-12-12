@@ -119,13 +119,11 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
     <section className="rounded-lg border bg-card">
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">Invoice intake</h3>
-          <p className="truncate text-xs text-muted-foreground">
-            {inboxes.length
-              ? `${inboxes.length === 1 ? "1 inbox" : `${inboxes.length} inboxes`}${lastRun ? ` · checked ${format(parseISO(lastRun), "MMM d, h:mm a")}` : ""}${added ? ` · ${added} added this week` : ""}`
-              : status && !status.configured ? "Waiting for Google access to be set up." : "No inbox is connected."}
-            {failing && <span className="text-destructive"> · {failing.email} failed to check</span>}
-          </p>
+          <h3 className="text-sm font-semibold text-foreground">Invoice hopper</h3>
+          {/* Only said when something needs attention. */}
+          {status && !status.configured && <p className="text-xs text-muted-foreground">Waiting for Google access to be set up.</p>}
+          {status?.configured && inboxes.length === 0 && <p className="text-xs text-muted-foreground">No inbox is connected.</p>}
+          {failing && <p className="truncate text-xs text-destructive">{failing.email} failed to check</p>}
         </div>
         {canEdit && status && (
           <div className="flex shrink-0 items-center gap-1">
