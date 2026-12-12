@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ExternalLink, MoreHorizontal, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const db = supabase as any;
@@ -92,6 +93,7 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
 
   const inboxes = status?.connections ?? [];
   const lastRun = inboxes.map((c) => c.last_run_at).filter(Boolean).sort().pop();
+  const failing = inboxes.find((c) => c.last_error);
   const open = items.filter((i) => i.status !== "added");
   const weekAgo = Date.now() - 7 * 86_400_000;
   const added = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo).length;
@@ -115,40 +117,46 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
 
   return (
     <section className="rounded-lg border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-        <div>
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">Invoice intake</h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="truncate text-xs text-muted-foreground">
             {inboxes.length
-              ? `Reading Drive and ${inboxes.length === 1 ? "1 inbox" : `${inboxes.length} inboxes`}${lastRun ? ` · last checked ${format(parseISO(lastRun), "MMM d, h:mm a")}` : ""}${added ? ` · ${added} added this week` : ""}`
+              ? `${inboxes.length === 1 ? "1 inbox" : `${inboxes.length} inboxes`}${lastRun ? ` · checked ${format(parseISO(lastRun), "MMM d, h:mm a")}` : ""}${added ? ` · ${added} added this week` : ""}`
               : status && !status.configured ? "Waiting for Google access to be set up." : "No inbox is connected."}
+            {failing && <span className="text-destructive"> · {failing.email} failed to check</span>}
           </p>
-          {inboxes.map((c) => (
-            <div key={c.email} className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <span className="text-foreground">{c.email}</span>
-              {c.last_error && <span className="text-destructive">Last check failed: {c.last_error}</span>}
-              {canEdit && (
-                <button
-                  className="underline hover:text-foreground disabled:opacity-50"
-                  disabled={busy}
-                  onClick={() => window.confirm(`Stop reading ${c.email}?`) && run({ action: "disconnect", email: c.email })}
-                >
-                  Disconnect
-                </button>
-              )}
-            </div>
-          ))}
         </div>
         {canEdit && status && (
-          <div className="flex gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             {inboxes.length > 0 && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run({ action: "scan" })}>
-                <RefreshCw className={`mr-1 h-4 w-4 ${busy ? "animate-spin" : ""}`} />Check now
+              <Button size="icon" variant="ghost" className="h-8 w-8" disabled={busy} onClick={() => run({ action: "scan" })} aria-label="Check now" title="Check now">
+                <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
               </Button>
             )}
-            <Button size="sm" variant={inboxes.length ? "outline" : "default"} disabled={!status.configured} onClick={connect}>
-              {inboxes.length ? "Connect another inbox" : "Connect Google"}
-            </Button>
+            {inboxes.length === 0 ? (
+              <Button size="sm" disabled={!status.configured} onClick={connect}>Connect Google</Button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Manage inboxes" title="Manage inboxes"><MoreHorizontal className="h-4 w-4" /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {inboxes.map((c) => (
+                    <DropdownMenuItem
+                      key={c.email}
+                      disabled={busy}
+                      onSelect={() => window.confirm(`Stop reading ${c.email}?`) && run({ action: "disconnect", email: c.email })}
+                    >
+                      <span className="mr-6">{c.email}</span>
+                      <span className="ml-auto text-xs text-muted-foreground">Disconnect</span>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={!status.configured} onSelect={connect}>Connect another inbox</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         )}
       </div>
