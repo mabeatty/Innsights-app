@@ -39,7 +39,7 @@ const WAIVER_STYLE: Record<WaiverStatus, string> = {
   na: "text-muted-foreground",
 };
 
-interface Project { id: string; name: string }
+interface Project { id: string; name: string; show_on_draws: boolean }
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -74,7 +74,7 @@ export default function DrawOverview() {
 
   const load = useCallback(async () => {
     const [p, c, f, w] = await Promise.all([
-      db.from("projects").select("id, name").order("name"),
+      db.from("projects").select("id, name, show_on_draws").order("name"),
       db.from("draw_cycles").select("*").order("draw_number", { ascending: false }),
       db.from("draw_flags").select("*"),
       db.from("draw_waivers").select("*").order("sort_order"),
@@ -98,8 +98,9 @@ export default function DrawOverview() {
 
   if (loading) return <p className="py-4 text-sm text-muted-foreground">Loading draws…</p>;
 
-  const tracked = projects.filter((p) => cycles.some((c) => c.project_id === p.id));
-  const untracked = projects.filter((p) => !cycles.some((c) => c.project_id === p.id));
+  // The list shows projects with draws that haven't been taken off it; those come back through "Add a project…".
+  const tracked = projects.filter((p) => p.show_on_draws && cycles.some((c) => c.project_id === p.id));
+  const untracked = projects.filter((p) => !tracked.includes(p));
   const latest = (pid: string) => cycles.find((c) => c.project_id === pid)!;
   // A flag stays on its project until resolved, even after the next draw starts.
   const projectFlags = (pid: string) => {
@@ -107,7 +108,21 @@ export default function DrawOverview() {
     return flags.filter((f) => ids.has(f.draw_cycle_id)).sort(bySeverity);
   };
 
+  const removeFromList = async (pid: string) => {
+    if (await save(db.from("projects").update({ show_on_draws: false }).eq("id", pid))) {
+      if (projectId === pid) setProjectId(null);
+      toast.success("Removed from the list. Its draws are kept.");
+    }
+  };
+
   const startTracking = async (pid: string) => {
+    // A project taken off the list that still has draws just comes back; only a new one gets a first draw.
+    if (cycles.some((c) => c.project_id === pid)) {
+      await save(db.from("projects").update({ show_on_draws: true }).eq("id", pid));
+      setProjectId(pid);
+      setCycleId(null);
+      return;
+    }
     const { data } = await db.from("draw_history").select("draw_number").eq("project_id", pid)
       .order("draw_number", { ascending: false }).limit(1);
     const number = (data?.[0]?.draw_number ?? 0) + 1;
@@ -218,9 +233,19 @@ export default function DrawOverview() {
                       ))}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="group relative px-4 py-3 text-right">
                     <span className="font-medium">{open.length}</span>
                     {blockers > 0 && <span className={cn("ml-2 rounded-full px-2.5 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
+                    {canEdit && (
+                      <button
+                        aria-label={`Remove ${p.name} from the list`}
+                        title="Remove from list"
+                        onClick={() => removeFromList(p.id)}
+                        className="absolute right-1 top-1 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               );
@@ -234,7 +259,7 @@ export default function DrawOverview() {
 
       {canEdit && untracked.length > 0 && (
         <Select value="" onValueChange={startTracking}>
-          <SelectTrigger aria-label="Track another project" className="w-[260px]"><SelectValue placeholder="Track another project…" /></SelectTrigger>
+          <SelectTrigger aria-label="Add a project" className="w-[260px]"><SelectValue placeholder="Add a project…" /></SelectTrigger>
           <SelectContent>{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
         </Select>
       )}
