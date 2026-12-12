@@ -1,6 +1,6 @@
 // Reads invoices from the Drive draw folders and the connected mailbox (read-only).
 // GET  ?code&state         Google sends the user back here after they approve access.
-// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "refile" | "dismiss"
+// POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "refile" | "pdf" | "dismiss"
 // The hourly schedule calls "scan" with an x-cron-token header.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { classify, numberKey, vendorSimilar, type Known } from "./match.ts";
@@ -440,6 +440,14 @@ Deno.serve(async (req) => {
         return json(await scan(who.org));
       case "refile":
         return json({ filed: await refile(who.org) });
+      case "pdf": {
+        // The emailed invoice itself, so it opens without needing to be signed in to the inbox it arrived in.
+        const { data: item } = await db.from("intake_items").select("*").eq("id", body.id).eq("organization_id", who.org).maybeSingle();
+        if (!item || item.source !== "gmail") return json({ error: "Not found" }, 404);
+        const bytes = await mailAttachment(who.org, item);
+        if (!bytes) return json({ error: "Couldn't fetch the PDF from the inbox it arrived in." });
+        return json({ pdf: toBase64(bytes) });
+      }
       case "add":
       case "dismiss": {
         const { data: item } = await db.from("intake_items").select("*").eq("id", body.id).eq("organization_id", who.org).maybeSingle();

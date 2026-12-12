@@ -79,6 +79,21 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
     setBusy(false);
   };
 
+  /** Opens the emailed PDF itself; the Gmail link only works for someone signed in to that inbox. */
+  const openPdf = async (i: Item) => {
+    const tab = window.open("", "_blank"); // opened on the click so it isn't blocked
+    try {
+      const { pdf } = await call({ action: "pdf", id: i.id });
+      const bytes = Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank");
+    } catch (e) {
+      tab?.close();
+      toast.error(e instanceof Error ? e.message : "Couldn't open the invoice.");
+    }
+  };
+
   const connect = async () => {
     const tab = window.open("", "_blank"); // opened on the click so it isn't blocked
     try {
@@ -163,7 +178,11 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
               </p>
               <p className="text-xs text-muted-foreground">{[projectName(i.project_id), i.mailbox && `via ${i.mailbox}`, i.match_note].filter(Boolean).join(" · ")}</p>
             </div>
-            {i.link && (
+            {i.source === "gmail" ? (
+              <button onClick={() => openPdf(i)} className="mt-1 text-muted-foreground hover:text-foreground" aria-label={`Open ${i.file_name}`} title="Open the invoice">
+                <ExternalLink className="h-4 w-4" />
+              </button>
+            ) : i.link && (
               <a href={i.link} target="_blank" rel="noreferrer" className="mt-1 text-muted-foreground hover:text-foreground" aria-label={`Open ${i.file_name}`}>
                 <ExternalLink className="h-4 w-4" />
               </a>
