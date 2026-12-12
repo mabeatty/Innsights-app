@@ -139,16 +139,27 @@ async function mailAttachmentB64(org: string, item: any): Promise<string | null>
       walk(message.payload);
       if (!found) continue;
       const att = await (await google(access_token, `${base}/${messageId}/attachments/${found.body.attachmentId}`)).json();
-      const b64 = String(att.data).replace(/-/g, "+").replace(/_/g, "/");
-      return b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+      const b64: string = String(att.data).replace(/[-_]/g, (c) => (c === "-" ? "+" : "/"));
+      return b64.length % 4 ? b64 + "=".repeat(4 - (b64.length % 4)) : b64;
     } catch { /* try the next inbox */ }
   }
   return null;
 }
 
+/** Decodes in slices straight into one array, so a large PDF never exists as a second full-size string. */
+function fromBase64(b64: string): Uint8Array {
+  const out = new Uint8Array(Math.floor((b64.length * 3) / 4));
+  let o = 0;
+  for (let i = 0; i < b64.length; i += 32768) {
+    const bin = atob(b64.slice(i, i + 32768)); // 32768 is a multiple of 4, so every slice decodes on its own
+    for (let j = 0; j < bin.length; j++) out[o++] = bin.charCodeAt(j);
+  }
+  return out.subarray(0, o);
+}
+
 async function mailAttachment(org: string, item: any): Promise<Uint8Array | null> {
   const b64 = await mailAttachmentB64(org, item);
-  return b64 ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) : null;
+  return b64 ? fromBase64(b64) : null;
 }
 
 /** Re-checks everything still waiting in the list against what is recorded now, so bills already filed drop off. Needs no Google access. */
