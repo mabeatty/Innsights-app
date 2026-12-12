@@ -23,6 +23,8 @@ import { formatProjectLabel } from "@/lib/projectLabel";
 
 const INCOMING = "Incoming";
 const IN_A_DRAW = "In a draw";
+const EVERYTHING = "everything";
+const FINISHED = ["Approved", "Routed for Payment", "Paid"];
 const STATUS_OPTIONS = [INCOMING, ...INVOICE_STATUSES, "In Approval", IN_A_DRAW].filter((v, i, a) => a.indexOf(v) === i);
 
 interface Props {
@@ -125,10 +127,11 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const filtered = useMemo(() => {
     return invoices.filter((i) => {
       if (statusFilter === INCOMING) return false;
-      // Out of the way once drawn: shown under "In a draw", or when searching for one.
+      // The working list is what still needs someone: once approved (or paid, or on a draw) an invoice falls off.
+      // It stays findable by search, under its own status, "In a draw", or "All invoices".
       if (statusFilter === IN_A_DRAW) { if (!drawn.has(i.id)) return false; }
-      else if (statusFilter === "all") { if (drawn.has(i.id) && !search) return false; }
-      else if (i.status !== statusFilter) return false;
+      else if (statusFilter === "all") { if ((FINISHED.includes(i.status) || drawn.has(i.id)) && !search) return false; }
+      else if (statusFilter !== EVERYTHING && i.status !== statusFilter) return false;
       if (projectFilter !== "all" && i.project_id !== projectFilter) return false;
       if (from && (!i.invoice_date || new Date(i.invoice_date) < from)) return false;
       if (to && (!i.invoice_date || new Date(i.invoice_date) > to)) return false;
@@ -151,7 +154,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   };
 
   const incoming = useMemo(() => {
-    if (statusFilter !== "all" && statusFilter !== INCOMING) return [];
+    if (statusFilter !== "all" && statusFilter !== EVERYTHING && statusFilter !== INCOMING) return [];
     const s = search.toLowerCase();
     return intake.items.filter((i) => {
       if (projectFilter !== "all" && intake.projectFor(i) !== projectFilter) return false;
@@ -174,7 +177,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-[170px] h-9"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="all">Open invoices</SelectItem>
+            <SelectItem value={EVERYTHING}>All invoices</SelectItem>
             {STATUS_OPTIONS.filter((s) => !projectId || s !== INCOMING).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
