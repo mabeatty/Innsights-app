@@ -3,12 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Search, Mail, Stamp, X } from "lucide-react";
+import { Plus, Mail, Stamp, X } from "lucide-react";
 import { format } from "date-fns";
-import { Invoice, INVOICE_STATUSES, formatCurrency } from "./types";
+import { Invoice, formatCurrency } from "./types";
 import { useIntake, assignLines, savedLines } from "./useIntake";
 import DivisionSplit, { splitReady, type SplitLine } from "./DivisionSplit";
 import { toast } from "sonner";
@@ -19,11 +18,7 @@ import BatchUploadModal from "./BatchUploadModal";
 import InvoiceDetailDialog from "./InvoiceDetailDialog";
 import { formatProjectLabel } from "@/lib/projectLabel";
 
-const INCOMING = "Incoming";
-const IN_A_DRAW = "In a draw";
-const EVERYTHING = "everything";
 const FINISHED = ["Approved", "Routed for Payment", "Paid"];
-const STATUS_OPTIONS = [INCOMING, ...INVOICE_STATUSES, "In Approval", IN_A_DRAW].filter((v, i, a) => a.indexOf(v) === i);
 
 interface Props {
   projectId?: string; // scope to a single project when set
@@ -58,9 +53,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     }
   }, [searchParams, setSearchParams]);
 
-  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [projectFilter, setProjectFilter] = useState<string>("all");
-  const [search, setSearch] = useState("");
 
   const canUpload = accessLevel !== "view" && !isConsultant;
 
@@ -122,20 +115,12 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
 
   const filtered = useMemo(() => {
     return invoices.filter((i) => {
-      if (statusFilter === INCOMING) return false;
       // The working list is what still needs someone: once approved (or paid, or on a draw) an invoice falls off.
-      // It stays findable by search, under its own status, "In a draw", or "All invoices".
-      if (statusFilter === IN_A_DRAW) { if (!drawn.has(i.id)) return false; }
-      else if (statusFilter === "all") { if ((FINISHED.includes(i.status) || drawn.has(i.id)) && !search) return false; }
-      else if (statusFilter !== EVERYTHING && i.status !== statusFilter) return false;
+      if (FINISHED.includes(i.status) || drawn.has(i.id)) return false;
       if (projectFilter !== "all" && i.project_id !== projectFilter) return false;
-      if (search) {
-        const s = search.toLowerCase();
-        if (!(i.vendor_name?.toLowerCase().includes(s) || i.invoice_number?.toLowerCase().includes(s))) return false;
-      }
       return true;
     });
-  }, [invoices, drawn, statusFilter, projectFilter, search]);
+  }, [invoices, drawn, projectFilter]);
 
   const placeLines = async (invoiceId: string, lines: SplitLine[]) => {
     try {
@@ -148,32 +133,14 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   };
 
   const incoming = useMemo(() => {
-    if (statusFilter !== "all" && statusFilter !== EVERYTHING && statusFilter !== INCOMING) return [];
-    const s = search.toLowerCase();
-    return intake.items.filter((i) => {
-      if (projectFilter !== "all" && intake.projectFor(i) !== projectFilter) return false;
-      if (s && !((i.vendor ?? "").toLowerCase().includes(s) || (i.invoice_number ?? "").toLowerCase().includes(s))) return false;
-      return true;
-    });
+    return intake.items.filter((i) => projectFilter === "all" || intake.projectFor(i) === projectFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intake.items, statusFilter, projectFilter, search]);
+  }, [intake.items, projectFilter]);
 
   return (
     <div className="space-y-4">
       {/* Filters bar */}
       <div className="flex flex-wrap items-end gap-2">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-          <Input placeholder="Search vendor or invoice #" className="pl-8 h-9" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[170px] h-9"><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Open invoices</SelectItem>
-            <SelectItem value={EVERYTHING}>All invoices</SelectItem>
-            {STATUS_OPTIONS.filter((s) => !projectId || s !== INCOMING).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-          </SelectContent>
-        </Select>
         {!projectId && (
           <Select value={projectFilter} onValueChange={setProjectFilter}>
             <SelectTrigger className="w-[170px] h-9"><SelectValue placeholder="Project" /></SelectTrigger>
