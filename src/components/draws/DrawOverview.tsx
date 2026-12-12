@@ -178,6 +178,11 @@ export default function DrawOverview() {
 
   const setStage = async (stage: StageKey) => {
     const ok = await save(db.from("draw_cycles").update({ stage, stage_dates: moveToStage(cycle.stage_dates, stage, today()) }).eq("id", cycle.id));
+    // Funded is one fact: the draw's record in Draw History says Approved too, so the two never disagree.
+    if (ok && stage === "funded") {
+      await db.from("draw_history").update({ status: "Approved" })
+        .eq("project_id", cycle.project_id).eq("draw_number", cycle.draw_number).eq("status", "Submitted");
+    }
     // A stage change is a good moment for the automatic review to look again.
     if (ok) supabase.functions.invoke("review-draws", { body: {} }).then(() => load());
   };
