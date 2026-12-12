@@ -40,6 +40,7 @@ async function token(params: Record<string, string>) {
 const SA_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
 const delegationOn = () => !!Deno.env.get("GOOGLE_SA_KEY");
 const delegatedCache = new Map<string, { token: string; exp: number }>();
+const delegatedFailed = new Map<string, { at: number; message: string }>(); // a refusal is remembered for five minutes
 const b64url = (data: string | Uint8Array) => {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
   let s = "";
@@ -49,6 +50,8 @@ const b64url = (data: string | Uint8Array) => {
 async function delegatedToken(email: string): Promise<string> {
   const hit = delegatedCache.get(email);
   if (hit && hit.exp > Date.now() + 60_000) return hit.token;
+  const bad = delegatedFailed.get(email);
+  if (bad && Date.now() - bad.at < 300_000) throw new Error(bad.message);
   const key = JSON.parse(Deno.env.get("GOOGLE_SA_KEY")!);
   const der = Uint8Array.from(atob(String(key.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
   const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
@@ -63,7 +66,11 @@ async function delegatedToken(email: string): Promise<string> {
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(sig)}` }),
   });
   const body = await res.json();
-  if (!res.ok) throw new Error(`Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`);
+  if (!res.ok) {
+    const message = `Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`;
+    delegatedFailed.set(email, { at: Date.now(), message });
+    throw new Error(message);
+  }
   delegatedCache.set(email, { token: body.access_token, exp: Date.now() + 3300_000 });
   return body.access_token as string;
 }
@@ -641,7 +648,13 @@ Deno.serve(async (req) => {
       case "status": {
         const { data } = await db.from("google_connections").select("email, connected_by, connected_at, last_run_at, last_error").eq("organization_id", who.org).order("connected_at");
         const connections = (data ?? []).map(({ connected_by, ...c }: any) => ({ ...c, mine: connected_by === who.user }));
-        return json({ configured: configured || delegationOn(), delegated: delegationOn(), connections });
+        let delegated = false;
+        if (delegationOn()) {
+          const { data: u } = await db.auth.admin.getUserById(who.user);
+          const mail = u.user?.email?.toLowerCase();
+          if (mail?.endsWith(DOMAIN)) delegated = await delegatedToken(mail).then(() => true, () => false);
+        }
+        return json({ configured: configured || delegated, delegated, connections });
       }
       case "add_inbox": {
         // With delegation on, an admin names a mailbox to watch; nobody has to sign in.
