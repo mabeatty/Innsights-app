@@ -22,7 +22,8 @@ import InvoiceDetailDialog from "./InvoiceDetailDialog";
 import { formatProjectLabel } from "@/lib/projectLabel";
 
 const INCOMING = "Incoming";
-const STATUS_OPTIONS = [INCOMING, ...INVOICE_STATUSES, "In Approval"].filter((v, i, a) => a.indexOf(v) === i);
+const IN_A_DRAW = "In a draw";
+const STATUS_OPTIONS = [INCOMING, ...INVOICE_STATUSES, "In Approval", IN_A_DRAW].filter((v, i, a) => a.indexOf(v) === i);
 
 interface Props {
   projectId?: string; // scope to a single project when set
@@ -33,6 +34,7 @@ interface Props {
 export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const { accessLevel, isConsultant } = useAuth();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [drawn, setDrawn] = useState<Set<string>>(new Set()); // invoices already on a draw
   const [unrouted, setUnrouted] = useState<Set<string>>(new Set()); // added invoices that have no division line yet
   const [suggested, setSuggested] = useState<Record<string, SplitLine[]>>({}); // lines read from their documents
   const [placing, setPlacing] = useState<Record<string, SplitLine[]>>({}); // lines being edited
@@ -75,6 +77,17 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     const invs = (data as Invoice[]) ?? [];
     setInvoices(invs);
 
+    // Invoices whose lines are already on a draw are done with; they leave the working list.
+    const onDraws = new Set<string>();
+    for (let from = 0; from < 20000; from += 1000) {
+      let t = supabase.from("budget_transactions").select("invoice_id").not("draw_id", "is", null).not("invoice_id", "is", null).order("id").range(from, from + 999);
+      if (projectId) t = t.eq("project_id", projectId);
+      const { data: page } = await t;
+      (page ?? []).forEach((r: any) => onDraws.add(r.invoice_id));
+      if ((page ?? []).length < 1000) break;
+    }
+    setDrawn(onDraws);
+
     const waiting = invs.filter((i) => /^pending/i.test(i.status) && i.source !== "manual").map((i) => i.id);
     if (waiting.length) {
       const { data: lines } = await supabase.from("budget_transactions").select("invoice_id").in("invoice_id", waiting);
@@ -112,7 +125,10 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const filtered = useMemo(() => {
     return invoices.filter((i) => {
       if (statusFilter === INCOMING) return false;
-      if (statusFilter !== "all" && i.status !== statusFilter) return false;
+      // Out of the way once drawn: shown under "In a draw", or when searching for one.
+      if (statusFilter === IN_A_DRAW) { if (!drawn.has(i.id)) return false; }
+      else if (statusFilter === "all") { if (drawn.has(i.id) && !search) return false; }
+      else if (i.status !== statusFilter) return false;
       if (projectFilter !== "all" && i.project_id !== projectFilter) return false;
       if (from && (!i.invoice_date || new Date(i.invoice_date) < from)) return false;
       if (to && (!i.invoice_date || new Date(i.invoice_date) > to)) return false;
@@ -122,7 +138,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
       }
       return true;
     });
-  }, [invoices, statusFilter, projectFilter, from, to, search]);
+  }, [invoices, drawn, statusFilter, projectFilter, from, to, search]);
 
   const placeLines = async (invoiceId: string, lines: SplitLine[]) => {
     try {
