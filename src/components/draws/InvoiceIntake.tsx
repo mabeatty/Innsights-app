@@ -47,7 +47,7 @@ export default function InvoiceIntake({ projects, canEdit, onChanged }: { projec
     // Anything already recorded since the last look leaves the list before it is shown.
     if (canEdit) { try { await call({ action: "refile" }); } catch { /* the list still loads */ } }
     const { data } = await db.from("intake_items").select("*")
-      .in("status", ["possible_duplicate", "needs_review", "not_in_drive", "added"])
+      .in("status", ["possible_duplicate", "needs_review", "not_in_drive"])
       .order("created_at", { ascending: false }).limit(500);
     setItems(data ?? []);
     if (canEdit) {
@@ -107,14 +107,10 @@ export default function InvoiceIntake({ projects, canEdit, onChanged }: { projec
   };
 
   const inboxes = status?.connections ?? [];
-  const lastRun = inboxes.map((c) => c.last_run_at).filter(Boolean).sort().pop();
   const failing = inboxes.find((c) => c.last_error);
   const open = items.filter((i) => i.status !== "added");
-  const weekAgo = Date.now() - 7 * 86_400_000;
-  const added = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo).length;
   const projectName = (id: string | null) => projects.find((p) => p.id === id)?.name ?? "Project unclear";
   const projectFor = (i: Item) => chosen[i.id] ?? i.project_id ?? "";
-  const recent = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo);
 
   // Adding is not blocked by a prompt: the row already shows any near-match, and the invoice lands in review under its project.
   const add = (i: Item) => run({ action: "add", id: i.id, project_id: projectFor(i) });
@@ -207,22 +203,6 @@ export default function InvoiceIntake({ projects, canEdit, onChanged }: { projec
         ))}
         {open.length === 0 && <li className="px-4 py-3 text-sm text-muted-foreground">Nothing needs attention.</li>}
       </ul>
-      {recent.length > 0 && (
-        <details className="border-t">
-          <summary className="cursor-pointer px-4 py-2 text-xs text-muted-foreground">Added this week ({recent.length}) · move one to a different project</summary>
-          <ul className="max-h-60 divide-y overflow-y-auto">
-            {recent.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 px-4 py-2">
-                <p className="min-w-0 flex-1 truncate text-sm text-foreground">
-                  {i.vendor ?? i.file_name} <span className="text-muted-foreground">· {money(i.amount)}</span>
-                </p>
-                {canEdit ? picker(i, (id) => { setChosen((c) => ({ ...c, [i.id]: id })); run({ action: "assign", id: i.id, project_id: id }); })
-                  : <span className="text-xs text-muted-foreground">{projectName(i.project_id)}</span>}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </section>
   );
 }
