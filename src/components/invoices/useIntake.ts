@@ -24,7 +24,7 @@ export interface IntakeItem {
   created_at: string;
 }
 export interface Inbox { email: string; mine: boolean; last_run_at: string | null; last_error: string | null }
-export interface IntakeStatus { configured: boolean; connections: Inbox[] }
+export interface IntakeStatus { configured: boolean; delegated?: boolean; connections: Inbox[] }
 
 async function call(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke("google-intake", { body });

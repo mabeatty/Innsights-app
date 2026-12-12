@@ -19,6 +19,48 @@ const MAX_BYTES = 12 * 1024 * 1024;
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+// Domain-wide delegation: with GOOGLE_SA_KEY (a Google service account key) set, Innsights acts for a mailbox directly
+// and nobody has to connect an account. Without it, each mailbox's saved refresh token is used.
+const SA_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
+const delegationOn = () => !!Deno.env.get("GOOGLE_SA_KEY");
+const delegatedCache = new Map<string, { token: string; exp: number }>();
+const b64url = (data: string | Uint8Array) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+async function delegatedToken(email: string): Promise<string> {
+  const hit = delegatedCache.get(email);
+  if (hit && hit.exp > Date.now() + 60_000) return hit.token;
+  const key = JSON.parse(Deno.env.get("GOOGLE_SA_KEY")!);
+  const der = Uint8Array.from(atob(String(key.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({
+    iss: key.client_email, sub: email, scope: SA_SCOPES, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3300,
+  }))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, new TextEncoder().encode(unsigned)));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(sig)}` }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(`Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`);
+  delegatedCache.set(email, { token: body.access_token, exp: Date.now() + 3300_000 });
+  return body.access_token as string;
+}
+
+/** An access token for one connected mailbox: delegated when that is set up, else its saved refresh token. */
+async function accessFor(conn: { email: string; refresh_token?: string | null }): Promise<string> {
+  if (delegationOn()) {
+    try { return await delegatedToken(conn.email); } catch (e) { if (!conn.refresh_token) throw e; }
+  }
+  if (!conn.refresh_token) throw new Error(`${conn.email} has no saved Google connection`);
+  return await accessToken(conn.refresh_token);
+}
+
 async function accessToken(refresh: string) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -152,7 +194,7 @@ async function reviewOrg(org: string, force: boolean) {
   let access = "";
   let lastError = "";
   for (const conn of conns) {
-    try { access = await accessToken(conn.refresh_token); break; } catch (e) { lastError = e instanceof Error ? e.message : "failed"; }
+    try { access = await accessFor(conn); break; } catch (e) { lastError = e instanceof Error ? e.message : "failed"; }
   }
   if (!access) return { connected: true, error: lastError };
   const { data: folders } = await db.from("intake_folders").select("*, projects!inner(organization_id)").eq("projects.organization_id", org);

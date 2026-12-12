@@ -20,6 +20,48 @@ const WINDOW_DAYS = 150;
 const BUDGET_MS = 60_000; // no new file is started after this
 const db = createClient(URL_BASE, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
+// Domain-wide delegation: with GOOGLE_SA_KEY (a Google service account key) set, Innsights acts for a mailbox directly
+// and nobody has to connect an account. Without it, each mailbox's saved refresh token is used.
+const SA_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
+const delegationOn = () => !!Deno.env.get("GOOGLE_SA_KEY");
+const delegatedCache = new Map<string, { token: string; exp: number }>();
+const b64url = (data: string | Uint8Array) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+async function delegatedToken(email: string): Promise<string> {
+  const hit = delegatedCache.get(email);
+  if (hit && hit.exp > Date.now() + 60_000) return hit.token;
+  const key = JSON.parse(Deno.env.get("GOOGLE_SA_KEY")!);
+  const der = Uint8Array.from(atob(String(key.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({
+    iss: key.client_email, sub: email, scope: SA_SCOPES, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3300,
+  }))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, new TextEncoder().encode(unsigned)));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(sig)}` }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(`Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`);
+  delegatedCache.set(email, { token: body.access_token, exp: Date.now() + 3300_000 });
+  return body.access_token as string;
+}
+
+/** An access token for one connected mailbox: delegated when that is set up, else its saved refresh token. */
+async function accessFor(conn: { email: string; refresh_token?: string | null }): Promise<string> {
+  if (delegationOn()) {
+    try { return await delegatedToken(conn.email); } catch (e) { if (!conn.refresh_token) throw e; }
+  }
+  if (!conn.refresh_token) throw new Error(`${conn.email} has no saved Google connection`);
+  return (await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token })).access_token;
+}
+
 async function token(params: Record<string, string>) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -396,7 +438,7 @@ async function run(org: string, opts: { scan: boolean; dry: boolean }) {
     const seen = new Set((known ?? []).map((k: any) => String(k.external_id).split("#")[0]));
     let access: string | null = null;
     for (const conn of conns ?? []) {
-      try { access = (await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token })).access_token; break; }
+      try { access = await accessFor(conn); break; }
       catch (e) { problems.push(`${conn.email}: ${e instanceof Error ? e.message : String(e)}`); }
     }
     if (access) {
@@ -434,7 +476,7 @@ async function run(org: string, opts: { scan: boolean; dry: boolean }) {
     for (const conn of conns ?? []) {
       if (read >= MAX_READS || Date.now() - started > BUDGET_MS) break;
       try {
-        const acc = (await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token })).access_token as string;
+        const acc = await accessFor(conn);
         const api = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
         const q = 'has:attachment filename:pdf newer_than:60d (waiver OR "lien release" OR "release of lien" OR "release of liens")';
         const list = await (await google(acc, `${api}?maxResults=50&q=${encodeURIComponent(q)}`)).json();

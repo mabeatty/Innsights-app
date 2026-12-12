@@ -7,6 +7,10 @@ import type { Intake } from "./useIntake";
 export default function InboxMenu({ intake, showInboxes, onUploadMultiple }: { intake: Intake; showInboxes: boolean; onUploadMultiple: () => void }) {
   const { status, busy, run, connect } = intake;
   const inboxes = showInboxes ? status?.connections ?? [] : [];
+  const addInbox = () => {
+    const email = window.prompt("Company email address to watch for invoices and waivers:")?.trim();
+    if (email) void run({ action: "add_inbox", email });
+  };
   const failing = inboxes.find((c) => c.last_error);
 
   return (
@@ -20,19 +24,19 @@ export default function InboxMenu({ intake, showInboxes, onUploadMultiple }: { i
           <DropdownMenuItem onSelect={onUploadMultiple}>Upload multiple invoices</DropdownMenuItem>
           {showInboxes && status && (
             inboxes.length === 0 ? (
-              <DropdownMenuItem disabled={!status.configured} onSelect={connect}>Connect Google</DropdownMenuItem>
+              <DropdownMenuItem disabled={!status.configured} onSelect={status.delegated ? addInbox : connect}>{status.delegated ? "Add an inbox" : "Connect Google"}</DropdownMenuItem>
             ) : (
               <>
                 <DropdownMenuItem disabled={busy} onSelect={() => run({ action: "scan" })}>{busy ? "Checking email\u2026" : "Check email now"}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 {inboxes.map((c) => (
                   <DropdownMenuItem key={c.email} disabled={busy}
-                    onSelect={() => window.confirm(`Stop reading ${c.email}?`) && run({ action: "disconnect", email: c.email })}>
+                    onSelect={() => window.confirm(`Stop watching ${c.email}?`) && run({ action: "disconnect", email: c.email })}>
                     <span className="mr-6">{c.email}</span>
-                    <span className="ml-auto text-xs text-muted-foreground">Disconnect</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{status.delegated ? "Remove" : "Disconnect"}</span>
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuItem disabled={!status.configured} onSelect={connect}>Connect another inbox</DropdownMenuItem>
+                <DropdownMenuItem disabled={!status.configured} onSelect={status.delegated ? addInbox : connect}>{status.delegated ? "Add an inbox" : "Connect another inbox"}</DropdownMenuItem>
               </>
             )
           )}

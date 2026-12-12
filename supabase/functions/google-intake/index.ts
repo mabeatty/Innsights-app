@@ -35,6 +35,48 @@ async function token(params: Record<string, string>) {
   return body;
 }
 
+// Domain-wide delegation: with GOOGLE_SA_KEY (a Google service account key) set, Innsights acts for a mailbox directly
+// and nobody has to connect an account. Without it, each mailbox's saved refresh token is used.
+const SA_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
+const delegationOn = () => !!Deno.env.get("GOOGLE_SA_KEY");
+const delegatedCache = new Map<string, { token: string; exp: number }>();
+const b64url = (data: string | Uint8Array) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+async function delegatedToken(email: string): Promise<string> {
+  const hit = delegatedCache.get(email);
+  if (hit && hit.exp > Date.now() + 60_000) return hit.token;
+  const key = JSON.parse(Deno.env.get("GOOGLE_SA_KEY")!);
+  const der = Uint8Array.from(atob(String(key.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({
+    iss: key.client_email, sub: email, scope: SA_SCOPES, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3300,
+  }))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, new TextEncoder().encode(unsigned)));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(sig)}` }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(`Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`);
+  delegatedCache.set(email, { token: body.access_token, exp: Date.now() + 3300_000 });
+  return body.access_token as string;
+}
+
+/** An access token for one connected mailbox: delegated when that is set up, else its saved refresh token. */
+async function accessFor(conn: { email: string; refresh_token?: string | null }): Promise<string> {
+  if (delegationOn()) {
+    try { return await delegatedToken(conn.email); } catch (e) { if (!conn.refresh_token) throw e; }
+  }
+  if (!conn.refresh_token) throw new Error(`${conn.email} has no saved Google connection`);
+  return (await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token })).access_token;
+}
+
 async function google(access: string, url: string) {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
   if (!res.ok) throw new Error(`Google ${res.status} on ${new URL(url).pathname}`);
@@ -165,7 +207,7 @@ async function pdfBase64(org: string, item: any): Promise<string | null> {
   const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org);
   for (const conn of conns ?? []) {
     try {
-      const { access_token } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
+      const access_token = await accessFor(conn);
       const id = String(item.external_id).replace(/^drive:/, "");
       const bytes = new Uint8Array(await (await google(access_token, `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
       return toBase64(bytes);
@@ -294,7 +336,7 @@ async function mailAttachmentB64(org: string, item: any): Promise<string | null>
   const base = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
   for (const conn of ordered) {
     try {
-      const { access_token } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
+      const access_token = await accessFor(conn);
       const message = await (await google(access_token, `${base}/${messageId}`)).json();
       let found: any = null;
       const walk = (p: any) => { if (String(p.partId) === partId && p.body?.attachmentId) found = p; p.parts?.forEach(walk); };
@@ -447,7 +489,7 @@ async function scan(org: string) {
     let driveDone = false;
     for (const conn of conns) {
       try {
-        const { access_token } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
+        const access_token = await accessFor(conn);
         await scanDrive(access_token);
         driveDone = true;
         break;
@@ -461,7 +503,7 @@ async function scan(org: string) {
     if (Date.now() - started >= 100_000) break;
     read = 0;
     try {
-    const { access_token: access } = await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token });
+    const access = await accessFor(conn);
     const gmail = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
     const q = 'has:attachment filename:pdf newer_than:21d {invoice "pay app" "pay application" "amount due" "expense report"}';
     const found = await (await google(access, `${gmail}?maxResults=100&q=${encodeURIComponent(q)}`)).json();
@@ -599,7 +641,21 @@ Deno.serve(async (req) => {
       case "status": {
         const { data } = await db.from("google_connections").select("email, connected_by, connected_at, last_run_at, last_error").eq("organization_id", who.org).order("connected_at");
         const connections = (data ?? []).map(({ connected_by, ...c }: any) => ({ ...c, mine: connected_by === who.user }));
-        return json({ configured, connections });
+        return json({ configured: configured || delegationOn(), delegated: delegationOn(), connections });
+      }
+      case "add_inbox": {
+        // With delegation on, an admin names a mailbox to watch; nobody has to sign in.
+        if (!delegationOn()) return json({ error: "Delegated access isn't set up." });
+        if (!who.admin) return json({ error: "Only an admin can add an inbox." });
+        const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+        if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) || !email.endsWith(DOMAIN)) return json({ error: `Enter a ${DOMAIN} address.` });
+        try { await google(await delegatedToken(email), "https://gmail.googleapis.com/gmail/v1/users/me/profile"); }
+        catch (e) { return json({ error: `Couldn't open ${email}: ${e instanceof Error ? e.message : "failed"}` }); }
+        const { error } = await db.from("google_connections").upsert({
+          organization_id: who.org, email, refresh_token: null, connected_by: who.user, connected_at: new Date().toISOString(), last_run_at: null, last_error: null,
+        }, { onConflict: "organization_id,email" });
+        if (error) return json({ error: "The inbox could not be saved." });
+        return json({ ok: true });
       }
       case "connect": {
         if (!configured) return json({ error: "Google access hasn't been set up yet." });
