@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import InvoiceHub from "@/components/invoices/InvoiceHub";
+import InvoicesTable from "@/components/invoices/InvoicesTable";
 import DrawOverview from "@/components/draws/DrawOverview";
 
 export default function ProjectAccounting() {
@@ -28,7 +28,7 @@ export default function ProjectAccounting() {
           {/* The Draw Overview puts its "Add a project" control here. */}
           <div id="accounting-tabs-aside" />
         </div>
-        <TabsContent value="invoices" className="mt-4"><InvoiceHub /></TabsContent>
+        <TabsContent value="invoices" className="mt-4"><InvoicesTable /></TabsContent>
         <TabsContent value="draws" className="mt-4"><DrawOverview /></TabsContent>
       </Tabs>
     </div>
