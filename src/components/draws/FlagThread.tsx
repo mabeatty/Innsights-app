@@ -51,10 +51,10 @@ export default function FlagThread({ flag, canEdit, onChanged, onDraftEmail }: {
     else if (result.draftEmail) onDraftEmail();
   };
   const close = async () => {
-    if (!text.trim()) return toast.error("Write how it was resolved first.");
-    const note = text;
+    // No typing needed: a bare click closes it and the thread records that no note was given.
+    const note = text.trim() || "Closed with no note.";
     setText("");
-    if (!(await call({ close: note }))) setText(note);
+    if (!(await call({ close: note }))) setText(text);
   };
 
   const undone = new Set((events ?? []).map((e) => e.detail?.undoes).filter(Boolean));
@@ -84,7 +84,7 @@ export default function FlagThread({ flag, canEdit, onChanged, onDraftEmail }: {
             placeholder="Tell Claude what you found or what happened. It will follow up and close this out when it's settled."
             onChange={(e) => setText(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" disabled={busy || !text.trim()} onClick={close}>Close with this note</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={close}>{text.trim() ? "Close with this note" : "Close"}</Button>
             <Button size="sm" disabled={busy || !text.trim()} onClick={send}>{busy ? "Working…" : "Send"}</Button>
           </div>
         </div>

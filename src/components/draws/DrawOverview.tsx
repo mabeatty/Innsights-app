@@ -177,6 +177,14 @@ export default function DrawOverview() {
   };
 
   const setStage = async (stage: StageKey) => {
+    // "Funded" means money has arrived. Never record it without saying who confirmed it and how.
+    if (stage === "funded") {
+      const source = window.prompt("Funded means the money has arrived. Who confirmed it, and how? (e.g. 'Jamie Taylor email Dec 8' or 'wire seen in account')");
+      if (!source?.trim()) return;
+      const items = (cycle.checklist ?? []).map((c: ChecklistItem) =>
+        c.label === "Funding confirmed" ? { ...c, done: true, at: today(), note: `${source.trim()} (recorded by you)` } : c);
+      await save(db.from("draw_cycles").update({ checklist: items }).eq("id", cycle.id));
+    }
     const ok = await save(db.from("draw_cycles").update({ stage, stage_dates: moveToStage(cycle.stage_dates, stage, today()) }).eq("id", cycle.id));
     // Funded is one fact: the draw's record in Draw History says Approved too, so the two never disagree.
     if (ok && stage === "funded") {
