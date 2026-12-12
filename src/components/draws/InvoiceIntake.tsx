@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { ExternalLink, MoreHorizontal, RefreshCw } from "lucide-react";
+import { MoreHorizontal, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -174,19 +174,17 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
             <span className="mt-0.5 w-40 shrink-0 text-xs font-medium text-amber-700 dark:text-amber-400">{LABEL[i.status as keyof typeof LABEL]}</span>
             <div className="min-w-0 flex-1">
               <p className="text-sm text-foreground">
-                {i.vendor ?? i.file_name} {i.invoice_number && <span className="text-muted-foreground">#{i.invoice_number}</span>} · {money(i.amount)}
+                {i.source === "gmail" ? (
+                  <button onClick={() => openPdf(i)} className="text-left font-medium hover:underline" title="Open the invoice">{i.vendor ?? i.file_name}</button>
+                ) : i.link ? (
+                  <a href={i.link} target="_blank" rel="noreferrer" className="font-medium hover:underline" title="Open the invoice">{i.vendor ?? i.file_name}</a>
+                ) : (
+                  <span className="font-medium">{i.vendor ?? i.file_name}</span>
+                )}{" "}
+                {i.invoice_number && <span className="text-muted-foreground">#{i.invoice_number}</span>} · {money(i.amount)}
               </p>
               <p className="text-xs text-muted-foreground">{[projectName(i.project_id), i.mailbox && `via ${i.mailbox}`, i.match_note].filter(Boolean).join(" · ")}</p>
             </div>
-            {i.source === "gmail" ? (
-              <button onClick={() => openPdf(i)} className="mt-1 text-muted-foreground hover:text-foreground" aria-label={`Open ${i.file_name}`} title="Open the invoice">
-                <ExternalLink className="h-4 w-4" />
-              </button>
-            ) : i.link && (
-              <a href={i.link} target="_blank" rel="noreferrer" className="mt-1 text-muted-foreground hover:text-foreground" aria-label={`Open ${i.file_name}`}>
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            )}
             {canEdit && picker(i, (id) => setChosen((c) => ({ ...c, [i.id]: id })))}
             {canEdit && <Button size="sm" variant="outline" disabled={busy || !projectFor(i)} onClick={() => add(i)}>Add to project</Button>}
             {canEdit && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run({ action: "dismiss", id: i.id })}>Dismiss</Button>}
