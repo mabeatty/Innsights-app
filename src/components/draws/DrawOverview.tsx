@@ -215,7 +215,7 @@ export default function DrawOverview() {
               const open = projectFlags(p.id).filter((f) => f.status === "open");
               const blockers = open.filter((f) => f.severity === "blocker").length;
               return (
-                <tr key={p.id} className={cn("border-b last:border-0", selectedProject?.id === p.id && "bg-muted/50")}>
+                <tr key={p.id} className={cn("group border-b last:border-0", selectedProject?.id === p.id && "bg-muted/50")}>
                   <td className="px-4 py-3">
                     <button className="text-left font-medium text-foreground hover:underline" onClick={() => { setProjectId(p.id); setCycleId(null); }}>
                       {p.name}
@@ -233,7 +233,7 @@ export default function DrawOverview() {
                       ))}
                     </div>
                   </td>
-                  <td className="group relative px-4 py-3 text-right">
+                  <td className="relative px-4 py-3 text-right">
                     <span className="font-medium">{open.length}</span>
                     {blockers > 0 && <span className={cn("ml-2 rounded-full px-2.5 py-0.5 text-xs", SEVERITY_STYLE.blocker)}>{blockers} blocker{blockers > 1 ? "s" : ""}</span>}
                     {canEdit && (
@@ -241,7 +241,7 @@ export default function DrawOverview() {
                         aria-label={`Remove ${p.name} from the list`}
                         title="Remove from list"
                         onClick={() => removeFromList(p.id)}
-                        className="absolute right-1 top-1 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                        className="absolute right-1 top-1 rounded p-1 text-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
