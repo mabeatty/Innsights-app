@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import ProjectAccounting from "./ProjectAccounting";
 
-vi.mock("@/components/invoices/InvoicesTable", () => ({ default: () => <p>invoice list</p> }));
+vi.mock("@/components/invoices/InvoiceHub", () => ({ default: () => <p>invoice list</p> }));
 vi.mock("@/components/draws/DrawOverview", () => ({ default: () => <p>draw board</p> }));
 
 const open = (url: string) => render(<MemoryRouter initialEntries={[url]}><ProjectAccounting /></MemoryRouter>);

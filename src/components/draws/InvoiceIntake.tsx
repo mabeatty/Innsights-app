@@ -36,7 +36,7 @@ async function call(body: Record<string, unknown>) {
   return data;
 }
 
-export default function InvoiceIntake({ projects, canEdit }: { projects: { id: string; name: string }[]; canEdit: boolean }) {
+export default function InvoiceIntake({ projects, canEdit, onChanged }: { projects: { id: string; name: string }[]; canEdit: boolean; onChanged?: () => void }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
@@ -69,6 +69,7 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
       if (body.action === "scan" && result.more) toast.info("More files to read. Check again to continue.");
       if (body.action === "add") toast.success("Added. It's waiting for review under that project.");
       if (body.action === "assign") toast.success("Moved to that project.");
+      if (body.action === "add" || body.action === "assign") onChanged?.();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That didn't work.");
       // A move that didn't happen shouldn't leave the picker showing the new project.

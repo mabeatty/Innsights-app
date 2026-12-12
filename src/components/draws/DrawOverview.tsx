@@ -12,7 +12,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import InvoiceIntake from "./InvoiceIntake";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
 import {
@@ -273,8 +272,6 @@ export default function DrawOverview() {
         </Select>,
         tabsAside,
       )}
-
-      <InvoiceIntake projects={projects} canEdit={canEdit} />
 
       {selectedProject && cycle && (
         <>
