@@ -52,6 +52,16 @@ export interface DrawWaiver {
   prior_note: string | null;
   current_note: string | null;
   sort_order: number;
+  /** Where the signed waiver is filed, usually a Drive link. */
+  document_url: string | null;
+  /** Added from the draw's own lines rather than typed in. */
+  auto_generated: boolean;
+}
+
+/** How many of a draw's waivers are in. Rows marked N/A are not owed, so they are left out. */
+export function waiverProgress(rows: Pick<DrawWaiver, "current_status">[]) {
+  const owed = rows.filter((w) => w.current_status !== "na");
+  return { received: owed.filter((w) => w.current_status === "received").length, total: owed.length };
 }
 
 export const stageIndex = (key: StageKey) => STAGES.findIndex((s) => s.key === key);

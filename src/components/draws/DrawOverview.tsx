@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { format, parseISO } from "date-fns";
-import { Check, Mail, Plus, X } from "lucide-react";
+import { Check, ExternalLink, Link2, Mail, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
 import {
-  STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex,
+  STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex, waiverProgress,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
 } from "./drawLogic";
 
@@ -40,6 +40,18 @@ const WAIVER_STYLE: Record<WaiverStatus, string> = {
 };
 
 interface Project { id: string; name: string; show_on_draws: boolean }
+
+/** Adds a waiver row for each lienable payee on an open draw, so the list never has to be built by hand. */
+function WaiverSync({ cycleId, onAdded }: { cycleId: string; onAdded: () => void }) {
+  useEffect(() => {
+    let live = true;
+    db.rpc("sync_draw_waivers", { p_cycle_id: cycleId }).then(({ data }: { data: number | null }) => {
+      if (live && data) onAdded();
+    });
+    return () => { live = false; };
+  }, [cycleId, onAdded]);
+  return null;
+}
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -183,6 +195,12 @@ export default function DrawOverview() {
   };
 
   const cycleWaivers = cycle ? waivers.filter((w) => w.draw_cycle_id === cycle.id) : [];
+  const progress = waiverProgress(cycleWaivers);
+  const linkWaiver = (w: DrawWaiver) => {
+    const url = window.prompt(`Link to ${w.vendor}'s signed waiver (a Drive link)`, w.document_url ?? "");
+    if (url === null) return;
+    save(db.from("draw_waivers").update({ document_url: url.trim() || null }).eq("id", w.id));
+  };
   const allFlags = selectedProject ? projectFlags(selectedProject.id) : [];
   const shownFlags = allFlags.filter((f) => showResolved || f.status === "open");
   const resolvedCount = allFlags.filter((f) => f.status === "resolved").length;
@@ -353,9 +371,10 @@ export default function DrawOverview() {
             </ul>
           </Section>
 
+          {canEdit && cycle.stage !== "funded" && <WaiverSync key={cycle.id} cycleId={cycle.id} onAdded={load} />}
           <div className="grid gap-5 xl:grid-cols-5">
             <div className="xl:col-span-3">
-              <Section title="Lien waivers">
+              <Section title="Lien waivers" aside={<span className="text-xs text-muted-foreground">{progress.received} of {progress.total} received</span>}>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -371,13 +390,25 @@ export default function DrawOverview() {
                       {cycleWaivers.map((w) => (
                         <tr key={w.id} className="border-b last:border-0 align-top">
                           <td className="px-4 py-2">
-                            <div className="text-foreground">{w.vendor}</div>
+                            <div className="flex items-center gap-1.5 text-foreground">
+                              {w.vendor}
+                              {w.document_url && (
+                                <a href={w.document_url} target="_blank" rel="noopener noreferrer" title="Open signed waiver" aria-label={`Open ${w.vendor}'s signed waiver`} className="text-muted-foreground hover:text-foreground">
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                            </div>
                             {[w.prior_note, w.current_note].filter(Boolean).map((note) => <div key={note} className="text-xs text-muted-foreground">{note}</div>)}
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums">{money(w.amount)}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
                           <td className="whitespace-nowrap px-2 py-2 text-right">
+                            {canEdit && (
+                              <Button variant="ghost" size="icon" className="h-8 w-8" title={w.document_url ? "Change waiver link" : "Link signed waiver"} aria-label={`Link ${w.vendor}'s signed waiver`} onClick={() => linkWaiver(w)}>
+                                <Link2 className="h-4 w-4" />
+                              </Button>
+                            )}
                             {canEdit && [w.prior_status, w.current_status].some((v) => v === "missing" || v === "issue") && (
                               <Button variant="ghost" size="icon" className="h-8 w-8" title="Draft email" aria-label={`Draft email about ${w.vendor}`}
                                 onClick={() => setDraft({ projectId: selectedProject.id, waiverId: w.id, vendor: w.vendor, label: `${w.vendor} lien waivers` })}>

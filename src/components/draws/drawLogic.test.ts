@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveToStage, nextMonthEnd, rollChecklist, rollWaivers } from "./drawLogic";
+import { moveToStage, nextMonthEnd, rollChecklist, rollWaivers, waiverProgress } from "./drawLogic";
 
 describe("draw tracking", () => {
   it("dates the new stage and drops later ones when moving back", () => {
@@ -26,11 +26,18 @@ describe("draw tracking", () => {
   });
 
   it("carries billed vendors into the next draw's waivers", () => {
-    const base = { id: "1", draw_cycle_id: "c", amount: 5, prior_note: null, current_note: "n", prior_status: "received" as const, sort_order: 0 };
+    const base = { id: "1", draw_cycle_id: "c", amount: 5, prior_note: null, current_note: "n", prior_status: "received" as const, sort_order: 0, document_url: null, auto_generated: false };
     const rolled = rollWaivers([
       { ...base, vendor: "A", current_status: "missing" },
       { ...base, vendor: "B", current_status: "na" },
     ]);
     expect(rolled).toEqual([{ vendor: "A", amount: null, prior_status: "missing", current_status: "missing", prior_note: "n", current_note: null, sort_order: 0 }]);
+  });
+
+  it("counts waivers received, leaving out the ones not owed", () => {
+    expect(waiverProgress([
+      { current_status: "received" }, { current_status: "missing" }, { current_status: "issue" }, { current_status: "na" },
+    ])).toEqual({ received: 1, total: 3 });
+    expect(waiverProgress([])).toEqual({ received: 0, total: 0 });
   });
 });
