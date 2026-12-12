@@ -54,6 +54,8 @@ export interface DrawWaiver {
   sort_order: number;
   /** Where the signed waiver is filed, usually a Drive link. */
   document_url: string | null;
+  /** The signed waiver for the previous draw's payment (the unconditional one). */
+  prior_document_url: string | null;
   /** Added from the draw's own lines rather than typed in. */
   auto_generated: boolean;
 }

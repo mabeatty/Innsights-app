@@ -26,7 +26,7 @@ describe("draw tracking", () => {
   });
 
   it("carries billed vendors into the next draw's waivers", () => {
-    const base = { id: "1", draw_cycle_id: "c", amount: 5, prior_note: null, current_note: "n", prior_status: "received" as const, sort_order: 0, document_url: null, auto_generated: false };
+    const base = { id: "1", draw_cycle_id: "c", amount: 5, prior_note: null, current_note: "n", prior_status: "received" as const, sort_order: 0, document_url: null, prior_document_url: null, auto_generated: false };
     const rolled = rollWaivers([
       { ...base, vendor: "A", current_status: "missing" },
       { ...base, vendor: "B", current_status: "na" },

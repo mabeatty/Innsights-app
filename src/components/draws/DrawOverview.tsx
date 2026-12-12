@@ -397,6 +397,11 @@ export default function DrawOverview() {
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               )}
+                              {w.prior_document_url && (
+                                <a href={w.prior_document_url} target="_blank" rel="noopener noreferrer" title="Open unconditional waiver for the prior draw" aria-label={`Open ${w.vendor}'s unconditional waiver`} className="text-muted-foreground hover:text-foreground">
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
                             </div>
                             {[w.prior_note, w.current_note].filter(Boolean).map((note) => <div key={note} className="text-xs text-muted-foreground">{note}</div>)}
                           </td>
