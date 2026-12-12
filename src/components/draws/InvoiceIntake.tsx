@@ -101,13 +101,8 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
   const projectFor = (i: Item) => chosen[i.id] ?? i.project_id ?? "";
   const recent = items.filter((i) => i.status === "added" && Date.parse(i.created_at) > weekAgo);
 
-  const add = (i: Item) => {
-    const note = i.status === "not_in_drive" || i.status === "possible_duplicate" ? i.match_note : null;
-    if (note?.includes("already") || note?.includes("Same vendor") || i.status === "possible_duplicate") {
-      if (!window.confirm(`This may already be recorded.\n\n${note ?? ""}\n\nAdd it to ${projectName(projectFor(i))} anyway?`)) return;
-    }
-    run({ action: "add", id: i.id, project_id: projectFor(i) });
-  };
+  // Adding is not blocked by a prompt: the row already shows any near-match, and the invoice lands in review under its project.
+  const add = (i: Item) => run({ action: "add", id: i.id, project_id: projectFor(i) });
   const picker = (i: Item, onChange: (id: string) => void) => (
     <Select value={projectFor(i)} onValueChange={onChange} disabled={busy}>
       <SelectTrigger aria-label="Project" className="h-8 w-[170px] text-xs"><SelectValue placeholder="Choose project…" /></SelectTrigger>
