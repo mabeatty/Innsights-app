@@ -282,38 +282,40 @@ export default function DrawOverview() {
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-base font-semibold text-foreground">{selectedProject.name}</h2>
               <Select value={cycle.id} onValueChange={setCycleId}>
-                <SelectTrigger aria-label="Draw" className="h-8 w-[120px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Draw" className="h-8 w-auto gap-2 rounded-full border-0 bg-foreground/[0.05] px-3 text-sm shadow-none"><SelectValue /></SelectTrigger>
                 <SelectContent>{history.map((c) => <SelectItem key={c.id} value={c.id}>Draw {c.draw_number}</SelectItem>)}</SelectContent>
               </Select>
               <span className="text-sm text-muted-foreground">
                 {cycle.period_to ? `Period to ${format(parseISO(cycle.period_to), "MMM d, yyyy")} · ` : ""}{money(cycle.amount)}
               </span>
             </div>
-            {canEdit && <Button variant="outline" size="sm" disabled={busy} onClick={startNextDraw}>Start Draw {history[0].draw_number + 1}</Button>}
+            {canEdit && <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground hover:text-foreground" disabled={busy} onClick={startNextDraw}><Plus className="mr-1 h-4 w-4" />Draw {history[0].draw_number + 1}</Button>}
           </div>
-          {cycle.summary && <p className="max-w-4xl text-sm text-muted-foreground">{cycle.summary}</p>}
+          {cycle.summary && <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{cycle.summary}</p>}
 
-          <Section title="Stage">
-            <ol className="flex flex-wrap gap-2 p-4">
-              {STAGES.map((s, i) => {
-                const at = stageIndex(cycle.stage);
-                return (
-                  <li key={s.key}>
-                    <button
-                      disabled={!canEdit}
-                      aria-current={i === at ? "step" : undefined}
-                      onClick={() => setStage(s.key)}
-                      className={cn("rounded-md border px-3 py-2 text-left text-sm transition-colors enabled:hover:border-primary",
-                        i === at ? "border-primary bg-primary text-primary-foreground" : i < at ? "bg-muted text-foreground" : "text-muted-foreground")}
-                    >
-                      <span className="flex items-center gap-1.5">{i < at && <Check className="h-3.5 w-3.5" />}{s.label}</span>
-                      <span className="block h-4 text-[11px] opacity-80">{i <= at ? day(cycle.stage_dates[s.key]) : ""}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </Section>
+          {/* Where the draw stands: one slim row, in the same pill style as the page tabs. Dates show on hover and on the current step. */}
+          <ol className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-foreground/[0.05] p-1">
+            {STAGES.map((s, i) => {
+              const at = stageIndex(cycle.stage);
+              const when = i <= at ? day(cycle.stage_dates[s.key]) : "";
+              return (
+                <li key={s.key}>
+                  <button
+                    disabled={!canEdit}
+                    aria-current={i === at ? "step" : undefined}
+                    title={when ? `${s.label} · ${when}` : s.label}
+                    onClick={() => setStage(s.key)}
+                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors",
+                      i === at ? "bg-primary font-medium text-primary-foreground" : i < at ? "text-foreground enabled:hover:bg-foreground/[0.06]" : "text-muted-foreground enabled:hover:text-foreground")}
+                  >
+                    {i < at && <Check className="h-3.5 w-3.5 text-muted-foreground" />}
+                    {s.label}
+                    {i === at && when && <span className="text-xs opacity-80">{when}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
 
           <Section
             title={`Open flags (${allFlags.length - resolvedCount})`}
