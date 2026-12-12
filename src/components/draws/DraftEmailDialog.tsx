@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { addresses, gmailLink, type EmailDraft } from "./emailDraft";
+import { addresses, type EmailDraft } from "./emailDraft";
 
 const db = supabase as any;
 
@@ -15,11 +14,11 @@ export interface DraftTarget { projectId: string; label: string; flagId?: string
 
 /** Drafts an email about one open item. The user reviews it and sends it from Gmail. */
 export default function DraftEmailDialog({ target, onClose }: { target: DraftTarget | null; onClose: () => void }) {
-  const { user } = useAuth();
   const [form, setForm] = useState<{ to: string; cc: string; subject: string; body: string } | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (!target) return;
@@ -50,9 +49,19 @@ export default function DraftEmailDialog({ target, onClose }: { target: DraftTar
     if (rows.length) await db.from("draw_contacts").upsert(rows, { onConflict: "project_id,email", ignoreDuplicates: true });
   };
 
-  const openGmail = () => {
+  const send = async () => {
     if (!form) return;
-    window.open(gmailLink(form, user?.email), "_blank", "noopener");
+    const to = addresses(form.to);
+    if (!to.length) return toast.error("Add at least one recipient.");
+    setSending(true);
+    const { data, error: failed } = await supabase.functions.invoke("send-draw-email", {
+      body: { to, cc: addresses(form.cc), subject: form.subject, body: form.body },
+    });
+    setSending(false);
+    // A refused call carries its message in the response body.
+    const reason = data?.error ?? (failed ? await (failed as any).context?.json?.().then((j: any) => j?.error).catch(() => null) : null);
+    if (reason || failed) return toast.error(reason ?? "The email could not be sent. Try again.");
+    toast.success("Email sent.");
     void remember();
     onClose();
   };
@@ -92,8 +101,8 @@ export default function DraftEmailDialog({ target, onClose }: { target: DraftTar
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={copy} disabled={!form}>Copy</Button>
-          <Button onClick={openGmail} disabled={!form}>Open in Gmail</Button>
+          <Button variant="outline" onClick={copy} disabled={!form || sending}>Copy</Button>
+          <Button onClick={send} disabled={!form || sending}>{sending ? "Sending…" : "Send"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

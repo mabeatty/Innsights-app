@@ -10,21 +10,12 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
-const DOMAIN = "@witnessinv.com";
 const admin = createClient(URL_BASE, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-/** The company's own people, looked up together instead of one at a time. */
+/** Teammates the draft can go to: the mailboxes already connected to Innsights. One query, no account lookups. */
 async function teamOf(org: string): Promise<{ name: string; email: string }[]> {
-  const { data: members } = await admin.from("organization_members").select("user_id").eq("organization_id", org);
-  const ids = new Set((members ?? []).map((m: any) => m.user_id as string));
-  const [{ data: users }, { data: profiles }] = await Promise.all([
-    admin.auth.admin.listUsers({ perPage: 1000 }),
-    admin.from("profiles").select("user_id, first_name, last_name").in("user_id", [...ids]),
-  ]);
-  const names = new Map((profiles ?? []).map((p: any) => [p.user_id as string, [p.first_name, p.last_name].filter(Boolean).join(" ")]));
-  return (users?.users ?? [])
-    .filter((u) => ids.has(u.id) && u.email?.toLowerCase().endsWith(DOMAIN))
-    .map((u) => ({ name: names.get(u.id) ?? "", email: u.email!.toLowerCase() }));
+  const { data } = await admin.from("google_connections").select("email").eq("organization_id", org);
+  return (data ?? []).map((c: any) => ({ name: "", email: String(c.email).toLowerCase() }));
 }
 
 Deno.serve(async (req) => {

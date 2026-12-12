@@ -1,4 +1,4 @@
-// Reads invoices from the Drive draw folders and the connected mailbox. Drive write access lets waiver-intake file emailed lien waivers.
+// Reads invoices from the Drive draw folders and the connected mailbox. Drive write access lets waiver-intake file emailed lien waivers; Gmail send access lets the draft-email popup send.
 // GET  ?code&state         Google sends the user back here after they approve access.
 // POST {action}            "status" | "connect" | "disconnect" | "scan" | "add" | "assign" | "place" | "lines" | "refile" | "pdf" | "dismiss"
 // The hourly schedule calls "scan" with an x-cron-token header.
@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) =>
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const REDIRECT = `${URL_BASE}/functions/v1/google-intake`;
-const SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive";
+const SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
 const DOMAIN = "@witnessinv.com";
 const MAX_DOCS = 12; // per run, to stay inside the function time limit
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -559,7 +559,7 @@ async function callback(url: URL) {
   if (!profile.emailAddress?.toLowerCase().endsWith(DOMAIN)) return say(`Only a ${DOMAIN} account can be connected.`);
   const granted = String(grant.scope ?? "").split(" "); // exact match: "drive" must not be satisfied by "drive.readonly"
   if (!grant.refresh_token || !SCOPES.split(" ").every((s) => granted.includes(s))) {
-    return say("Both Gmail and Drive access are needed. Click Connect Google again and tick both boxes.");
+    return say("Gmail (reading and sending) and Drive access are all needed. Click Connect Google again and tick every box.");
   }
   // One saved connection per inbox: connecting a second inbox adds to the first, and reconnecting one refreshes it.
   const { error } = await db.from("google_connections").upsert({
