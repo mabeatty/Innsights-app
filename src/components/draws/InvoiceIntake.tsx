@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { MoreHorizontal, RefreshCw } from "lucide-react";
+import { MoreHorizontal, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,6 @@ interface Item {
 interface Inbox { email: string; mine: boolean; last_run_at: string | null; last_error: string | null }
 interface Status { configured: boolean; connections: Inbox[] }
 
-const LABEL = { possible_duplicate: "Possible duplicate", needs_review: "Needs a look", not_in_drive: "Received, not in Drive" };
 const money = (n: number | null) => (n == null ? "—" : Number(n).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 
 async function call(body: Record<string, unknown>) {
@@ -120,7 +119,7 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
   const add = (i: Item) => run({ action: "add", id: i.id, project_id: projectFor(i) });
   const picker = (i: Item, onChange: (id: string) => void) => (
     <Select value={projectFor(i)} onValueChange={onChange} disabled={busy}>
-      <SelectTrigger aria-label="Project" className="h-8 w-[170px] text-xs"><SelectValue placeholder="Choose project…" /></SelectTrigger>
+      <SelectTrigger aria-label="Project" className="h-7 w-[150px] rounded-full border-0 bg-foreground/[0.05] px-3 text-xs shadow-none"><SelectValue placeholder="Choose project…" /></SelectTrigger>
       <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
     </Select>
   );
@@ -170,10 +169,9 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
       </div>
       <ul className="max-h-80 divide-y overflow-y-auto">
         {open.map((i) => (
-          <li key={i.id} className="flex items-start gap-3 px-4 py-2.5">
-            <span className="mt-0.5 w-40 shrink-0 text-xs font-medium text-amber-700 dark:text-amber-400">{LABEL[i.status as keyof typeof LABEL]}</span>
+          <li key={i.id} className="flex items-center gap-3 px-4 py-2">
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-foreground">
+              <p className="truncate text-sm text-foreground">
                 {i.source === "gmail" ? (
                   <button onClick={() => openPdf(i)} className="text-left font-medium hover:underline" title="Open the invoice">{i.vendor ?? i.file_name}</button>
                 ) : i.link ? (
@@ -181,13 +179,29 @@ export default function InvoiceIntake({ projects, canEdit }: { projects: { id: s
                 ) : (
                   <span className="font-medium">{i.vendor ?? i.file_name}</span>
                 )}{" "}
-                {i.invoice_number && <span className="text-muted-foreground">#{i.invoice_number}</span>} · {money(i.amount)}
+                {i.invoice_number && <span className="text-muted-foreground">#{i.invoice_number}</span>}
+                <span className="text-muted-foreground"> · {money(i.amount)}</span>
               </p>
-              <p className="text-xs text-muted-foreground">{[projectName(i.project_id), i.mailbox && `via ${i.mailbox}`, i.match_note].filter(Boolean).join(" · ")}</p>
+              {/* One quiet line: where it arrived, and why it is still here. */}
+              <p className="truncate text-xs text-muted-foreground" title={i.match_note ?? undefined}>
+                {[i.mailbox?.split("@")[0], i.match_note?.replace(/ — May already be recorded\./, " ·")].filter(Boolean).join(" · ")}
+              </p>
             </div>
             {canEdit && picker(i, (id) => setChosen((c) => ({ ...c, [i.id]: id })))}
-            {canEdit && <Button size="sm" variant="outline" disabled={busy || !projectFor(i)} onClick={() => add(i)}>Add to project</Button>}
-            {canEdit && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run({ action: "dismiss", id: i.id })}>Dismiss</Button>}
+            {canEdit && (
+              <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={busy || !projectFor(i)} onClick={() => add(i)}>Add</Button>
+            )}
+            {canEdit && (
+              <button
+                aria-label="Dismiss"
+                title="Dismiss"
+                disabled={busy}
+                onClick={() => run({ action: "dismiss", id: i.id })}
+                className="rounded-full p-1 text-foreground/50 hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </li>
         ))}
         {open.length === 0 && <li className="px-4 py-3 text-sm text-muted-foreground">Nothing needs attention.</li>}
