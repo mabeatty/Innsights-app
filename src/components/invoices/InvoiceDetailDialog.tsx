@@ -670,7 +670,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
               {/* Approval panel */}
               <div className="space-y-3">
                 <div className="text-sm font-medium">Approval chain</div>
-                {APPROVER_ROLES.map((role) => {
+                {approvals.length > 0 && APPROVER_ROLES.map((role) => {
                   const a = approvalFor(role.key);
                   const status = a?.status ?? "Pending";
                   const Icon = status === "Approved" ? CheckCircle2 : status === "Rejected" ? XCircle : Clock;
@@ -733,7 +733,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                 )}
 
                 {approvals.length === 0 && (
-                  <div className="text-xs text-muted-foreground">No approval chain on this invoice. Assign approvers in Project Info and re-upload.</div>
+                  <div className="text-xs text-muted-foreground">Approvers are added when this invoice is placed on a draw. Choose its division in the Invoices list.</div>
                 )}
               </div>
 
