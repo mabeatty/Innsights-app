@@ -40,7 +40,7 @@ export async function assignLines(invoiceId: string, lines: SplitLine[]) {
 
 /** The lines read from an item's document, in the form the editor uses. */
 export const savedLines = (i: { lines: IntakeItem["lines"] }): SplitLine[] =>
-  (i.lines ?? []).map((l) => ({ number: l.number, amount: l.amount, description: l.description }));
+  (i.lines ?? []).map((l) => ({ number: l.number, name: l.name, amount: l.amount, description: l.description }));
 
 const words = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).join(" ");
 

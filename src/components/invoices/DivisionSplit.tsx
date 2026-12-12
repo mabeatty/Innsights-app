@@ -6,19 +6,19 @@ import { Loader2, Plus, X } from "lucide-react";
 import DivisionPicker, { divisionFor } from "./DivisionPicker";
 import { formatCurrency } from "./types";
 
-export interface SplitLine { number: string; amount: number; description?: string }
+export interface SplitLine { number: string; amount: number; description?: string; name?: string }
 
 export const splitReady = (lines: SplitLine[]) => lines.length > 0 && lines.every((l) => l.number && l.amount > 0);
 export const splitTotal = (lines: SplitLine[]) => Math.round(lines.reduce((t, l) => t + (Number(l.amount) || 0), 0) * 100) / 100;
 /** The lines in the shape the server takes: the division's number, name and cost type with each amount. */
 export const splitPayload = (lines: SplitLine[]) =>
-  lines.map((l) => ({ ...divisionFor(l.number), amount: l.amount, description: l.description ?? "" }));
+  lines.map((l) => ({ number: l.number, name: l.name, cost_type: null, ...divisionFor(l.number), amount: l.amount, description: l.description ?? "" }));
 
 function label(lines: SplitLine[]) {
   if (lines.length === 0) return "Choose division…";
   if (lines.length > 1) return `${lines.length} divisions`;
   const d = divisionFor(lines[0].number);
-  return lines[0].number ? `${lines[0].number} — ${d?.name ?? ""}` : "Choose division…";
+  return lines[0].number ? `${lines[0].number} — ${d?.name ?? lines[0].name ?? ""}` : "Choose division…";
 }
 
 /** The division lines an invoice bills to. A pay app can span several, so the amounts can be split; the total sets the invoice amount. */
@@ -43,7 +43,8 @@ export default function DivisionSplit({ lines, onChange, billed, reading, disabl
         {lines.map((l, i) => (
           <div key={i} className="space-y-0.5">
             <div className="flex items-center gap-1.5">
-              <DivisionPicker value={l.number} onChange={(number) => set(i, { number })} />
+              <DivisionPicker value={l.number} onChange={(number) => set(i, { number, name: undefined })}
+                extra={l.number && !divisionFor(l.number) ? { number: l.number, name: l.name ?? "" } : undefined} />
               <Input type="number" step="0.01" min="0" aria-label="Amount" className="h-7 w-[110px] text-right text-xs"
                 value={l.amount || ""} onChange={(e) => set(i, { amount: Number(e.target.value) })} />
               <button type="button" aria-label="Remove" onClick={() => onChange(lines.filter((_, j) => j !== i))}
