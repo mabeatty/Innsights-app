@@ -88,6 +88,8 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   useEffect(() => { if (!invoiceId) { setPending(null); setMoreInfoOpen(false); setActionNotes(""); setIsEditing(false); } }, [invoiceId]);
 
   const approvalFor = (role: ApproverRole) => approvals.find((a) => a.approver_role === role);
+  // An invoice can't be approved until it has a division (it has to reach the AIA).
+  const hasDivision = lineItems.length > 0;
   const canActOn = (a: InvoiceApproval | undefined) =>
     !!a && a.status === "Pending" && invoice?.status !== "Approved" && invoice?.status !== "Rejected" &&
     (a.approver_id === user?.id || isAdmin);
@@ -102,6 +104,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   // Approve or Reject a single role's step.
   const decide = async (role: ApproverRole, decision: "Approved" | "Rejected", notes: string) => {
     if (!invoice) return;
+    if (decision === "Approved" && !hasDivision) { toast.error("Assign a division before approving this invoice."); return; }
     if (decision === "Rejected" && !notes.trim()) { toast.error("A rejection reason is required."); return; }
     setSaving(true);
     try {
@@ -694,7 +697,8 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                       {canActOn(a) && pending?.role !== role.key && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white gap-1.5 h-8"
-                            onClick={() => decide(role.key, "Approved", "")} disabled={saving}>
+                            onClick={() => decide(role.key, "Approved", "")} disabled={saving || !hasDivision}
+                            title={hasDivision ? undefined : "Assign a division first"}>
                             <CheckCircle2 className="h-3.5 w-3.5" />Approve
                           </Button>
                           <Button size="sm" variant="destructive" className="gap-1.5 h-8"
