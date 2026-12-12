@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { divisionFor } from "./DivisionPicker";
+import { splitPayload, type SplitLine } from "./DivisionSplit";
 
 const db = supabase as any;
 
@@ -18,6 +18,9 @@ export interface IntakeItem {
   amount: number | null;
   match_note: string | null;
   mailbox: string | null;
+  document_type: string | null;
+  lines: { number: string; name: string; amount: number; description?: string }[] | null;
+  lines_project_id: string | null;
   created_at: string;
 }
 export interface Inbox { email: string; mine: boolean; last_run_at: string | null; last_error: string | null }
@@ -30,12 +33,14 @@ async function call(body: Record<string, unknown>) {
   return data;
 }
 
-/** Puts an invoice that has no division line on one, so it can reach the draw's AIA. */
-export async function assignDivision(invoiceId: string, number: string) {
-  const d = divisionFor(number);
-  if (!d) throw new Error("Choose the division line.");
-  await call({ action: "division", invoice_id: invoiceId, division: d });
+/** Puts an invoice that was added without division lines on them, so it can reach the draw's AIA. */
+export async function assignLines(invoiceId: string, lines: SplitLine[]) {
+  await call({ action: "place", invoice_id: invoiceId, lines: splitPayload(lines) });
 }
+
+/** The lines read from an item's document, in the form the editor uses. */
+export const savedLines = (i: { lines: IntakeItem["lines"] }): SplitLine[] =>
+  (i.lines ?? []).map((l) => ({ number: l.number, amount: l.amount, description: l.description }));
 
 const words = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).join(" ");
 
@@ -46,7 +51,10 @@ export function useIntake(enabled: boolean, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   // The project chosen for each item before it is added; falls back to the one the scan found.
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const [division, setDivision] = useState<Record<string, string>>({});
+  // Division lines edited by hand, and ones read for a project picked after the scan.
+  const [edited, setEdited] = useState<Record<string, SplitLine[]>>({});
+  const [read, setRead] = useState<Record<string, { project: string; lines: SplitLine[] }>>({});
+  const [reading, setReading] = useState<Record<string, boolean>>({});
   // The division each vendor has most often been billed to, offered as the starting choice.
   const [usual, setUsual] = useState<Record<string, string>>({});
 
@@ -128,13 +136,31 @@ export function useIntake(enabled: boolean, onChanged: () => void) {
   };
 
   const projectFor = (i: IntakeItem) => chosen[i.id] ?? i.project_id ?? "";
-  const choose = (i: IntakeItem, project: string) => setChosen((c) => ({ ...c, [i.id]: project }));
-  const divisionOf = (i: IntakeItem) => division[i.id] ?? usual[words(i.vendor)] ?? "";
-  const chooseDivision = (i: IntakeItem, number: string) => setDivision((d) => ({ ...d, [i.id]: number }));
-  const add = (i: IntakeItem) => run({ action: "add", id: i.id, project_id: projectFor(i), division: divisionFor(divisionOf(i)) });
+  const choose = (i: IntakeItem, project: string) => {
+    setChosen((c) => ({ ...c, [i.id]: project }));
+    setEdited((e) => { const { [i.id]: _gone, ...rest } = e; return rest; });
+    if (i.lines && i.lines_project_id === project) return; // already read for this project
+    setReading((r) => ({ ...r, [i.id]: true }));
+    call({ action: "lines", id: i.id, project_id: project })
+      .then((out) => setRead((r) => ({ ...r, [i.id]: { project, lines: savedLines({ lines: out.lines }) } })))
+      .catch(() => { /* the division is chosen by hand */ })
+      .finally(() => setReading((r) => ({ ...r, [i.id]: false })));
+  };
+  /** The division lines for an item: what was typed, else what was read for this project, else the division the vendor usually bills to. */
+  const linesFor = (i: IntakeItem): SplitLine[] => {
+    if (edited[i.id]) return edited[i.id];
+    const project = projectFor(i);
+    const found = read[i.id]?.project === project ? read[i.id].lines : i.lines && i.lines_project_id === project ? savedLines(i) : [];
+    if (found.length) return found;
+    const guess = usual[words(i.vendor)];
+    return guess && i.amount != null ? [{ number: guess, amount: Number(i.amount) }] : [];
+  };
+  const setLines = (i: IntakeItem, lines: SplitLine[]) => setEdited((e) => ({ ...e, [i.id]: lines }));
+  const isReading = (i: IntakeItem) => !!reading[i.id];
+  const add = (i: IntakeItem) => run({ action: "add", id: i.id, project_id: projectFor(i), lines: splitPayload(linesFor(i)) });
   const dismiss = (i: IntakeItem) => run({ action: "dismiss", id: i.id });
 
-  return { status, items, busy, run, connect, openPdf, projectFor, choose, divisionOf, chooseDivision, add, dismiss };
+  return { status, items, busy, run, connect, openPdf, projectFor, choose, linesFor, setLines, isReading, add, dismiss };
 }
 
 export type Intake = ReturnType<typeof useIntake>;

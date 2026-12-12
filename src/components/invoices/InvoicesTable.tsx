@@ -11,8 +11,8 @@ import DatePickerInput from "@/components/ui/date-picker-input";
 import { Plus, Search, Mail, Stamp, Files, X } from "lucide-react";
 import { format } from "date-fns";
 import { Invoice, INVOICE_STATUSES, statusBadgeClasses, formatCurrency } from "./types";
-import { useIntake, assignDivision } from "./useIntake";
-import DivisionPicker from "./DivisionPicker";
+import { useIntake, assignLines, savedLines } from "./useIntake";
+import DivisionSplit, { splitReady, type SplitLine } from "./DivisionSplit";
 import { toast } from "sonner";
 import InboxMenu from "./InboxMenu";
 import { computeLienWaiverStatus, lienWaiverStatusBadgeClasses, lienWaiverStatusLabel, LienWaiverStatus } from "./LienWaiverPanel";
@@ -34,6 +34,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const { accessLevel, isConsultant } = useAuth();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [unrouted, setUnrouted] = useState<Set<string>>(new Set()); // added invoices that have no division line yet
+  const [suggested, setSuggested] = useState<Record<string, SplitLine[]>>({}); // lines read from their documents
+  const [placing, setPlacing] = useState<Record<string, SplitLine[]>>({}); // lines being edited
   const [lienWaiverStatusByInvoice, setLienWaiverStatusByInvoice] = useState<Record<string, LienWaiverStatus>>({});
   const [projects, setProjects] = useState<{ id: string; name: string; hotel_name: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,7 +79,12 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     if (waiting.length) {
       const { data: lines } = await supabase.from("budget_transactions").select("invoice_id").in("invoice_id", waiting);
       const routed = new Set((lines ?? []).map((l: any) => l.invoice_id));
-      setUnrouted(new Set(waiting.filter((id) => !routed.has(id))));
+      const missing = waiting.filter((id) => !routed.has(id));
+      setUnrouted(new Set(missing));
+      if (missing.length) {
+        const { data: items } = await (supabase as any).from("intake_items").select("invoice_id, lines").in("invoice_id", missing).not("lines", "is", null);
+        setSuggested(Object.fromEntries((items ?? []).map((t: any) => [t.invoice_id, savedLines(t)])));
+      }
     } else setUnrouted(new Set());
 
     const gcDrawInvoices = invs.filter((i) => i.type === "Hard Cost — GC Draw");
@@ -117,10 +124,10 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     });
   }, [invoices, statusFilter, projectFilter, from, to, search]);
 
-  const setDivision = async (invoiceId: string, number: string) => {
+  const placeLines = async (invoiceId: string, lines: SplitLine[]) => {
     try {
-      await assignDivision(invoiceId, number);
-      toast.success("Placed on its division line.");
+      await assignLines(invoiceId, lines);
+      toast.success("Placed on its division lines.");
       load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That didn't work.");
@@ -208,14 +215,14 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
                 <TableCell className="py-1.5">
-                  <DivisionPicker value={intake.divisionOf(i)} onChange={(v) => intake.chooseDivision(i, v)} disabled={intake.busy} />
+                  <DivisionSplit lines={intake.linesFor(i)} onChange={(l) => intake.setLines(i, l)} billed={i.amount} reading={intake.isReading(i)} disabled={intake.busy} />
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline" className="whitespace-nowrap border-amber-300 text-[10px] text-amber-700 dark:text-amber-400">{INCOMING}</Badge>
                 </TableCell>
                 <TableCell />
                 <TableCell className="whitespace-nowrap py-1.5 text-right">
-                  <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={intake.busy || !intake.projectFor(i) || !intake.divisionOf(i)} onClick={() => intake.add(i)}>Add</Button>
+                  <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={intake.busy || !intake.projectFor(i) || intake.isReading(i) || !splitReady(intake.linesFor(i))} onClick={() => intake.add(i)}>Add</Button>
                   <button aria-label="Dismiss" title="Dismiss" disabled={intake.busy} onClick={() => intake.dismiss(i)}
                     className="ml-1 rounded-full p-1 align-middle text-foreground/50 hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50">
                     <X className="h-4 w-4" />
@@ -239,7 +246,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
                 <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
                   {unrouted.has(i.id) && canUpload
-                    ? <DivisionPicker value="" onChange={(v) => setDivision(i.id, v)} />
+                    ? <DivisionSplit lines={placing[i.id] ?? suggested[i.id] ?? []} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
+                        billed={i.amount} saveLabel="Place on draw" onSave={() => placeLines(i.id, placing[i.id] ?? suggested[i.id] ?? [])} />
                     : <span className="block max-w-[170px] truncate" title={i.budget_line_item ?? ""}>{i.budget_line_item || "—"}</span>}
                 </TableCell>
                 <TableCell>
