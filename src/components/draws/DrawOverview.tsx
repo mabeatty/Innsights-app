@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { format, parseISO } from "date-fns";
 import { Check, Mail, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -71,6 +72,9 @@ export default function DrawOverview() {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<DraftTarget | null>(null);
   const [openFlag, setOpenFlag] = useState<string | null>(null);
+  // The control for adding a project sits beside the page tabs, which belong to the page above.
+  const [tabsAside, setTabsAside] = useState<HTMLElement | null>(null);
+  useEffect(() => { setTabsAside(document.getElementById("accounting-tabs-aside")); }, []);
 
   const load = useCallback(async () => {
     const [p, c, f, w] = await Promise.all([
@@ -257,11 +261,17 @@ export default function DrawOverview() {
         </table>
       </div>
 
-      {canEdit && untracked.length > 0 && (
+      {canEdit && untracked.length > 0 && tabsAside && createPortal(
         <Select value="" onValueChange={startTracking}>
-          <SelectTrigger aria-label="Add a project" className="w-[260px]"><SelectValue placeholder="Add a project…" /></SelectTrigger>
-          <SelectContent>{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
-        </Select>
+          <SelectTrigger
+            aria-label="Add a project"
+            className="h-11 w-auto gap-2 rounded-full border-0 bg-foreground/[0.05] px-4 text-sm font-medium text-muted-foreground shadow-none hover:text-foreground [&>svg:last-child]:hidden"
+          >
+            <Plus className="h-4 w-4" /><SelectValue placeholder="Add project" />
+          </SelectTrigger>
+          <SelectContent align="end">{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+        </Select>,
+        tabsAside,
       )}
 
       <InvoiceIntake projects={projects} canEdit={canEdit} />

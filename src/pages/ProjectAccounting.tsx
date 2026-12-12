@@ -20,10 +20,14 @@ export default function ProjectAccounting() {
         <p className="text-sm text-muted-foreground">Draw status and invoices across every project.</p>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="draws">Draw Overview</TabsTrigger>
-          <TabsTrigger value="invoices">Invoices</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="draws">Draw Overview</TabsTrigger>
+            <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          </TabsList>
+          {/* The Draw Overview puts its "Add a project" control here. */}
+          <div id="accounting-tabs-aside" />
+        </div>
         <TabsContent value="invoices" className="mt-4"><InvoicesTable /></TabsContent>
         <TabsContent value="draws" className="mt-4"><DrawOverview /></TabsContent>
       </Tabs>
