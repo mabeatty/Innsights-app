@@ -210,7 +210,8 @@ async function run(org: string, opts: { dry: boolean }) {
 
   const store = async (row: Record<string, unknown>) => {
     if (opts.dry) return null;
-    const { data, error } = await db.from("contract_intake_docs").insert({ organization_id: org, ...row }).select("id").single();
+    const { via: _via, ...columns } = row; // "via" is only used in memory, it isn't a column
+    const { data, error } = await db.from("contract_intake_docs").insert({ organization_id: org, ...columns }).select("id").single();
     if (error) { problems.push(`${row.file_name}: ${error.message}`); return null; }
     return data.id as string;
   };
