@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
 import {
-  STAGES, bySeverity, moveToStage, nextMonthEnd, rollChecklist, rollWaivers, stageIndex, waiverProgress,
+  STAGES, bySeverity, moveToStage, nextMonthEnd, presetChecklist, checklistRow, rollWaivers, stageIndex, waiverProgress,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
 } from "./drawLogic";
 
@@ -143,8 +143,7 @@ export default function DrawOverview() {
     const number = (data?.[0]?.draw_number ?? 0) + 1;
     await save(db.from("draw_cycles").insert({
       project_id: pid, draw_number: number, stage: "prepped", stage_dates: { prepped: today() },
-      checklist: ["AIA signed", "Invoices combined into one PDF", `Conditional lien waivers, Draw ${number}`, "Sent to bank", "Funding confirmed"]
-        .map((label) => ({ label, done: false })),
+      checklist: presetChecklist(number),
     }));
     setProjectId(pid);
     setCycleId(null);
@@ -163,7 +162,7 @@ export default function DrawOverview() {
       period_to: last.period_to ? nextMonthEnd(last.period_to) : null,
       stage: "prepped",
       stage_dates: { prepped: today() },
-      checklist: rollChecklist(last.checklist, last.draw_number),
+      checklist: presetChecklist(last.draw_number + 1),
     }).select("id").single();
     if (error) toast.error("Could not start the next draw.");
     else {
@@ -217,7 +216,13 @@ export default function DrawOverview() {
   const allFlags = selectedProject ? projectFlags(selectedProject.id) : [];
   const shownFlags = allFlags.filter((f) => showResolved || f.status === "open");
   const resolvedCount = allFlags.filter((f) => f.status === "resolved").length;
-  const done = cycle?.checklist.filter((i) => i.done).length ?? 0;
+  const checkCtx = cycle ? {
+    stage: cycle.stage,
+    openBlockers: allFlags.filter((f) => f.status === "open" && f.severity === "blocker" && f.draw_cycle_id === cycle.id).length,
+    waivers: waivers.filter((w) => w.draw_cycle_id === cycle.id),
+  } : null;
+  const rows = cycle && checkCtx ? cycle.checklist.map((item, i) => ({ item, i, ...checklistRow(item, checkCtx) })) : [];
+  const done = rows.filter((r) => r.done).length;
 
   const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => (
     <Select value={w[field]} disabled={!canEdit} onValueChange={(v) => save(db.from("draw_waivers").update({ [field]: v }).eq("id", w.id))}>
@@ -455,19 +460,19 @@ export default function DrawOverview() {
             </div>
 
             <div className="xl:col-span-2">
-              <Section title="Pre-submission checklist" aside={<span className="text-xs text-muted-foreground">{done} of {cycle.checklist.length} done</span>}>
+              <Section title="Pre-submission checklist" aside={<span className="text-xs text-muted-foreground">{done} of {rows.length} done</span>}>
                 <ul className="divide-y">
-                  {cycle.checklist.map((item, i) => (
+                  {rows.map(({ item, i, auto, done: isDone, note }) => (
                     <li key={`${item.label}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
                       <Checkbox
-                        id={`check-${i}`} className="mt-0.5" checked={item.done} disabled={!canEdit}
+                        id={`check-${i}`} className="mt-0.5" checked={isDone} disabled={!canEdit || auto}
                         onCheckedChange={(v) => saveChecklist(cycle.checklist.map((c, j) => j === i ? { ...c, done: v === true, at: v === true ? today() : undefined } : c))}
                       />
                       <label htmlFor={`check-${i}`} className="min-w-0 flex-1 text-sm text-foreground">
                         {item.label}
-                        {item.note && <span className="block text-xs text-muted-foreground">{item.note}</span>}
+                        {note && <span className="block text-xs text-muted-foreground">{note}</span>}
                       </label>
-                      <span className="text-xs text-muted-foreground">{item.done ? day(item.at) : ""}</span>
+                      <span className="text-xs text-muted-foreground">{auto ? "Automatic" : isDone ? day(item.at) : ""}</span>
                     </li>
                   ))}
                 </ul>

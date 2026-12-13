@@ -90,6 +90,61 @@ export function nextMonthEnd(periodTo: string): string {
   return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
 }
 
+/* ── Pre-submission checklist ──
+ * Every draw starts from the same preset list. Items marked auto are worked out from the draw's own
+ * data each time they're shown, so nobody checks them off and they can't go stale. The rest are checked by hand. */
+export type AutoKey = "invoices" | "check" | "cwaivers" | "uwaivers" | "bank" | "funded";
+
+export function presetLabels(n: number): string[] {
+  return [
+    "Invoices loaded and coded to divisions",
+    "Draw check passed, no open blockers",
+    `Conditional lien waivers, Draw ${n}`,
+    ...(n > 1 ? [`Unconditional lien waivers, Draw ${n - 1}`] : []),
+    "G702/G703 signed and notarized",
+    "Invoices combined into one PDF",
+    "Lender forms and inspection report sent",
+    "Sent to bank",
+    "Funding confirmed",
+  ];
+}
+
+export const presetChecklist = (n: number): ChecklistItem[] => presetLabels(n).map((label) => ({ label, done: false }));
+
+const AUTO_RULES: [RegExp, AutoKey][] = [
+  [/^invoices loaded/i, "invoices"],
+  [/^draw check passed/i, "check"],
+  [/^conditional lien waivers/i, "cwaivers"],
+  [/^unconditional lien waivers/i, "uwaivers"],
+  [/^sent to bank/i, "bank"],
+  [/^funding confirmed/i, "funded"],
+];
+export const autoKeyFor = (label: string): AutoKey | null => AUTO_RULES.find(([re]) => re.test(label))?.[1] ?? null;
+
+export interface ChecklistContext {
+  stage: StageKey;
+  openBlockers: number;
+  waivers: Pick<DrawWaiver, "current_status" | "prior_status">[];
+}
+
+/** What to show for one item: automatic ones are decided by the draw's data, manual ones by what was saved. */
+export function checklistRow(item: ChecklistItem, ctx: ChecklistContext) {
+  const key = autoKeyFor(item.label);
+  if (!key) return { auto: false, done: item.done, note: item.note };
+  const at = (s: StageKey) => stageIndex(ctx.stage) >= stageIndex(s);
+  const owedNow = ctx.waivers.filter((w) => w.current_status !== "na");
+  const owedPrior = ctx.waivers.filter((w) => w.prior_status !== "na");
+  const got = (rows: { [k: string]: unknown }[], f: string) => rows.filter((w) => w[f] === "received").length;
+  switch (key) {
+    case "invoices": return { auto: true, done: at("invoices"), note: undefined };
+    case "check": return { auto: true, done: at("check") && ctx.openBlockers === 0, note: ctx.openBlockers ? `${ctx.openBlockers} open blocker${ctx.openBlockers === 1 ? "" : "s"}` : undefined };
+    case "cwaivers": return { auto: true, done: owedNow.length > 0 && got(owedNow, "current_status") === owedNow.length, note: owedNow.length ? `${got(owedNow, "current_status")} of ${owedNow.length} received` : "No vendors listed yet" };
+    case "uwaivers": return { auto: true, done: owedPrior.length > 0 && got(owedPrior, "prior_status") === owedPrior.length, note: owedPrior.length ? `${got(owedPrior, "prior_status")} of ${owedPrior.length} received` : "No vendors listed yet" };
+    case "bank": return { auto: true, done: at("bank"), note: undefined };
+    case "funded": return { auto: true, done: ctx.stage === "funded", note: item.note };
+  }
+}
+
 /** The checklist for the next draw: same items, unchecked, with draw numbers rolled forward. */
 export function rollChecklist(items: ChecklistItem[], from: number): ChecklistItem[] {
   return items.map((item) => ({

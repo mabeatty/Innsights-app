@@ -41,3 +41,28 @@ describe("draw tracking", () => {
     expect(waiverProgress([])).toEqual({ received: 0, total: 0 });
   });
 });
+
+describe("preset checklist", () => {
+  it("starts every draw from the same list, with the draw numbers filled in", async () => {
+    const { presetChecklist } = await import("./drawLogic");
+    const labels = presetChecklist(13).map((i) => i.label);
+    expect(labels).toContain("Conditional lien waivers, Draw 13");
+    expect(labels).toContain("Unconditional lien waivers, Draw 12");
+    expect(presetChecklist(1).some((i) => /^Unconditional/.test(i.label))).toBe(false);
+    expect(presetChecklist(13).every((i) => !i.done)).toBe(true);
+  });
+
+  it("works out automatic items from the draw instead of a saved checkmark", async () => {
+    const { checklistRow } = await import("./drawLogic");
+    const ctx = { stage: "bank" as const, openBlockers: 0, waivers: [
+      { current_status: "received" as const, prior_status: "received" as const },
+      { current_status: "missing" as const, prior_status: "received" as const },
+      { current_status: "na" as const, prior_status: "na" as const },
+    ] };
+    expect(checklistRow({ label: "Sent to bank", done: false }, ctx)).toMatchObject({ auto: true, done: true });
+    expect(checklistRow({ label: "Funding confirmed", done: true }, ctx)).toMatchObject({ auto: true, done: false });
+    expect(checklistRow({ label: "Conditional lien waivers, Draw 12", done: false }, ctx)).toMatchObject({ done: false, note: "1 of 2 received" });
+    expect(checklistRow({ label: "Unconditional lien waivers, Draw 11", done: false }, ctx)).toMatchObject({ done: true });
+    expect(checklistRow({ label: "Invoices combined into one PDF", done: true }, ctx)).toMatchObject({ auto: false, done: true });
+  });
+});
