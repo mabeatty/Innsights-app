@@ -71,13 +71,20 @@ Return only JSON: {"to":[email],"cc":[email],"subject":string,"body":string,"not
     const write = (model: string) => fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model, max_tokens: 800, system, messages: [{ role: "user", content: JSON.stringify(context) }] }),
+      body: JSON.stringify({ model, max_tokens: 1500, system, messages: [{ role: "user", content: JSON.stringify(context) }] }),
     });
-    let res = await write(Deno.env.get("DRAFT_MODEL") || "claude-haiku-5-5");
-    if (!res.ok) res = await write(Deno.env.get("ANTHROPIC_MODEL") || "claude-sonnet-4-6");
-    if (!res.ok) throw new Error(`Writer unavailable (${res.status})`);
-    const text = ((await res.json()).content ?? []).map((c: any) => c.text ?? "").join("");
-    const draft = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    // Try the quick model first; if it fails or does not return usable JSON, try the main one.
+    let draft: any = null;
+    for (const model of [Deno.env.get("DRAFT_MODEL") || "claude-haiku-5-5", Deno.env.get("ANTHROPIC_MODEL") || "claude-sonnet-4-6"]) {
+      const res = await write(model);
+      if (!res.ok) { console.error("draft-draw-email", model, res.status, (await res.text()).slice(0, 200)); continue; }
+      const reply = await res.json();
+      const text = (reply.content ?? []).map((c: any) => c.text ?? "").join("");
+      const from = text.indexOf("{"), to = text.lastIndexOf("}");
+      try { if (from >= 0 && to > from) { draft = JSON.parse(text.slice(from, to + 1)); break; } } catch { /* fall through */ }
+      console.error("draft-draw-email", model, "no usable JSON", reply.stop_reason, text.slice(0, 200));
+    }
+    if (!draft) throw new Error("Writer returned no usable draft");
 
     const known = new Set([...(contacts ?? []), ...team].map((c) => c.email.toLowerCase()));
     const only = (list: unknown) => (Array.isArray(list) ? list.filter((e) => typeof e === "string" && known.has(e.toLowerCase())) : []);
