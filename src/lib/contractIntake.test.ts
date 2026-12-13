@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  contractTypeFor, findContract, nameKey, nextCoNumber, nextContractNumber, parentContract, placeQuote, worthReading,
+  contractTypeFor, findContract, isBackupCo, nameKey, nextCoNumber, nextContractNumber, parentContract, placeQuote, worthReading,
   type ExistingContract, type QuoteRow,
 } from "../../supabase/functions/contract-intake/logic";
 
@@ -85,5 +85,14 @@ describe("quotes on the bid tab", () => {
 describe("names", () => {
   it("drops company suffixes", () => {
     expect(nameKey("HotelSigns, Inc.")).toBe("hotelsigns");
+  });
+});
+
+describe("owner change order packets", () => {
+  it("treats a vendor CO inside a packet as backup", () => {
+    expect(isBackupCo("Marriott Change order 71- Carrier CO 3-Carrier Tax.pdf")).toBe(true);
+    expect(isBackupCo("Marriott Change order 69- Jp Electric CO 10--Added 480 Panel.pdf")).toBe(true);
+    expect(isBackupCo("Marriott Change order 69- Added 480 Panel.pdf")).toBe(false);
+    expect(isBackupCo("Marriott Change order 73- Lobby Sprinkler Lines Move.pdf")).toBe(false);
   });
 });

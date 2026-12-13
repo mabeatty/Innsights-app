@@ -9,7 +9,7 @@
 // The hourly schedule calls it with an x-cron-token header.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
-  type ExistingContract, type Kind, type Role, MAIL_QUERY, SEGMENTS, addedNote, contractTypeFor, findContract, nameKey,
+  type ExistingContract, type Kind, type Role, MAIL_QUERY, SEGMENTS, isBackupCo, addedNote, contractTypeFor, findContract, nameKey,
   nextCoNumber, nextContractNumber, parentContract, placeQuote, sameName, segmentOrOther, worthReading,
 } from "./logic.ts";
 
@@ -22,7 +22,7 @@ const json = (body: unknown, status = 200) =>
 
 const MAX_READS = 5; // files read per run, to stay inside the function time limit
 const MAX_BYTES = 15 * 1024 * 1024;
-const WINDOW_DAYS = 400;
+const WINDOW_DAYS = 730;
 const BUDGET_MS = 60_000;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -315,7 +315,7 @@ async function run(org: string, opts: { dry: boolean }) {
       // Several pages, newest first, so a busy inbox doesn't hide older documents behind recent chatter.
       const messages: { id: string }[] = [];
       let pageToken = "";
-      for (let page = 0; page < 6; page++) {
+      for (let page = 0; page < 10; page++) {
         const res = await (await google(acc, `${api}?maxResults=50&q=${encodeURIComponent(MAIL_QUERY)}${pageToken ? `&pageToken=${pageToken}` : ""}`)).json();
         messages.push(...(res.messages ?? []));
         pageToken = res.nextPageToken ?? "";
@@ -435,6 +435,7 @@ async function run(org: string, opts: { dry: boolean }) {
     }
 
     if (x.kind === "change_order") {
+      if (isBackupCo(doc.file_name)) return out("filed", "Backup to an owner change order, so not added as its own row");
       if (amount == null) return out("unmatched", "Couldn't find the amount");
       const { rows } = await loadContracts(doc.project_id);
       const parent = parentContract(rows, { vendor: x.vendor, reference: x.reference });

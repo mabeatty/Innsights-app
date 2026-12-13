@@ -26,7 +26,7 @@ const SKIP = /billing|(?<![a-z])draw(?![a-z])|invoice|waiver|lien|release|w-?9|\
 export const worthReading = (fileName: string) => /\.pdf$/i.test(fileName) && WANT.test(fileName) && !SKIP.test(fileName);
 
 export const MAIL_QUERY =
-  'has:attachment filename:pdf newer_than:150d (contract OR agreement OR subcontract OR "purchase order" OR "change order" OR "change directive" OR proposal OR quote OR executed OR "work order" OR CO OR PCO OR COR)';
+  'has:attachment filename:pdf newer_than:730d (contract OR agreement OR subcontract OR "purchase order" OR "change order" OR "change directive" OR proposal OR quote OR executed OR "work order" OR CO OR PCO OR COR)';
 
 // ---- what a document becomes -----------------------------------------------------------------------
 
@@ -108,3 +108,7 @@ export const segmentOrOther = (s: string | null | undefined, known: string[]) =>
 /** The person-facing text on something the scan added. */
 export const addedNote = (via: "email" | "drive", detail?: string | null) =>
   `Added from ${via === "email" ? "email" : "Drive"}${detail ? ` — ${detail}` : ""}`;
+
+/** "Marriott Change order 71- Carrier CO 3-Carrier Tax.pdf": a vendor's own change order inside an owner change order packet.
+ *  The owner-level document already carries the cost, so the backup isn't added as a second row. */
+export const isBackupCo = (fileName: string) => /change[\s_-]*order\s*\d+\s*-\s*.*?\bCO\s*\d+/i.test(fileName);
