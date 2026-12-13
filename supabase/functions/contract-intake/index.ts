@@ -20,9 +20,9 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const MAX_READS = 4; // files read per run, to stay inside the function time limit
+const MAX_READS = 5; // files read per run, to stay inside the function time limit
 const MAX_BYTES = 15 * 1024 * 1024;
-const WINDOW_DAYS = 150;
+const WINDOW_DAYS = 400;
 const BUDGET_MS = 60_000;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -261,7 +261,7 @@ async function run(org: string, opts: { dry: boolean }) {
   if (first && folderOf.size) {
     try {
       const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
-      const names = ["contract", "agreement", "purchase", "change order", "proposal", "quote", "executed", "subcontract", "work order"];
+      const names = ["contract", "agreement", "purchase", "change order", "proposal", "quote", "executed", "subcontract", "work order", "CO", "PCO", "COR", "directive"];
       const q = new URLSearchParams({
         q: `mimeType = 'application/pdf' and trashed = false and modifiedTime > '${since}' and (${names.map((n) => `name contains '${n}'`).join(" or ")})`,
         corpora: "allDrives", supportsAllDrives: "true", includeItemsFromAllDrives: "true",
