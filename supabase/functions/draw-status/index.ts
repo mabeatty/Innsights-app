@@ -139,7 +139,7 @@ Return only JSON: [{"id":string,"confirms":boolean,"summary"?:string}] with ever
   } catch { return new Map(); }
 }
 
-async function statusOrg(org: string) {
+async function statusOrg(org: string, dry = false) {
   const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org).order("connected_at");
   const accesses: { email: string; access: string }[] = [];
   const problems: string[] = [];
@@ -213,12 +213,13 @@ async function statusOrg(org: string) {
         return out;
       });
       const verdicts = await confirm(candidates.map((x) => ({ id: x.id, stage: x.stage, from: x.m.from, subject: x.m.subject, snippet: x.m.snippet, files: x.m.files })));
-      const yes = (x: { id: string }) => verdicts.get(x.id)?.confirms === true;
+      const sure = (x: { stage: string; m: Msg }) => x.stage !== "funded" || (/\b(funded|wired|wire|ach|disburs|released|sent to your account)\b/i.test(x.m.snippet) && !/\b(will|should|expected|once|first|portion|participant|pending|awaiting)\b/i.test(x.m.snippet));
+      const yes = (x: { id: string; stage?: string; m?: Msg }) => verdicts.get(x.id)?.confirms === true && (!x.m || sure(x as { stage: string; m: Msg }));
       // The date of a stage is its earliest proof, except the bank: a revised pay application sent later replaces the first.
       for (const stage of ["amy", "approval", "bank", "funded"] as const) {
         const hits = candidates.filter((x) => x.stage === stage && yes(x)).sort((a, b) => a.m.at - b.m.at);
         const hit = stage === "bank" ? hits[hits.length - 1] : hits[0];
-        if (hit) { evidence[stage] = chicagoDay(hit.m.at); proof[stage] = { message: hit.m.id, subject: hit.m.subject }; }
+        if (hit) { evidence[stage] = chicagoDay(hit.m.at); proof[stage] = { message: hit.m.id, subject: hit.m.subject, from: hit.m.from, snippet: hit.m.snippet.slice(0, 240) }; }
       }
       // Where funding stands, from the lender's latest email about this draw.
       const latestLender = candidates.filter((x) => x.stage === "funded").sort((a, b) => b.m.at - a.m.at)[0];
@@ -235,13 +236,13 @@ async function statusOrg(org: string) {
       const evidenceNow = { ...(c.stage_evidence ?? {}), ...proof };
       const checklistChanged = JSON.stringify(checklist) !== JSON.stringify(c.checklist ?? []);
       const evidenceChanged = JSON.stringify(evidenceNow) !== JSON.stringify(c.stage_evidence ?? {});
-      if (next.changed || checklistChanged || evidenceChanged) {
+      if (!dry && (next.changed || checklistChanged || evidenceChanged)) {
         await db.from("draw_cycles").update({ stage: next.stage, stage_dates: next.dates, stage_evidence: evidenceNow, checklist }).eq("id", c.id);
         if (next.stage === "funded") {
           await db.from("draw_history").update({ status: "Approved" }).eq("project_id", c.project_id).eq("draw_number", c.draw_number).eq("status", "Submitted");
         }
       }
-      results.push({ project: project.name, draw: c.draw_number, from: c.stage, to: next.stage, evidence: Object.keys(evidence), mail: { found: seen.size, about: about.length, candidates: candidates.length, confirmed: candidates.filter(yes).length, confirmError: lastConfirmError || undefined } });
+      results.push({ project: project.name, draw: c.draw_number, from: c.stage, to: next.stage, evidence: Object.keys(evidence), dry, proof, mail: { found: seen.size, about: about.length, candidates: candidates.length, confirmed: candidates.filter(yes).length, confirmError: lastConfirmError || undefined } });
     } catch (e) {
       console.error("draw-status", c.id, e);
       results.push({ draw: c.draw_number, error: e instanceof Error ? e.message : "failed" });
@@ -255,12 +256,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const cron = req.headers.get("x-cron-token");
+    const dry = new URL(req.url).searchParams.get("dry") === "1";
     if (cron) {
       const { data: config } = await db.from("intake_config").select("cron_token").single();
       if (cron !== config?.cron_token) return json({ error: "Not allowed" }, 401);
       const { data: all } = await db.from("google_connections").select("organization_id");
       const out = [];
-      for (const org of [...new Set((all ?? []).map((c: any) => c.organization_id as string))]) { problems = []; out.push(await statusOrg(org)); }
+      for (const org of [...new Set((all ?? []).map((c: any) => c.organization_id as string))]) { problems = []; out.push(await statusOrg(org, dry)); }
       return json({ out });
     }
     const jwt = req.headers.get("Authorization")?.replace(/^Bearer /i, "");
@@ -270,7 +272,7 @@ Deno.serve(async (req) => {
     const { data: consultant } = await db.rpc("is_consultant", { _user_id: who.user.id });
     if (!member || consultant || member.access_level === "view") return json({ error: "Not allowed" }, 401);
     problems = [];
-    return json(await statusOrg(member.organization_id));
+    return json(await statusOrg(member.organization_id, dry));
   } catch (e) {
     console.error("draw-status", e);
     return json({ error: "The status check could not run." }, 500);
