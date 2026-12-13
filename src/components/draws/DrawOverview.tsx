@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { cn } from "@/lib/utils";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
+import FollowupNote, { type Followup } from "./FollowupNote";
 import {
   STAGES, bySeverity, nextMonthEnd, presetChecklist, checklistRow, isRetiredItem, waiverChecklistRows, rollWaivers, stageIndex, waiverProgress,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type WaiverStatus,
@@ -73,6 +74,7 @@ export default function DrawOverview() {
   const [cycles, setCycles] = useState<DrawCycle[]>([]);
   const [flags, setFlags] = useState<DrawFlag[]>([]);
   const [waivers, setWaivers] = useState<DrawWaiver[]>([]);
+  const [followups, setFollowups] = useState<Followup[]>([]);
   const [loading, setLoading] = useState(true);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [cycleId, setCycleId] = useState<string | null>(null);
@@ -87,17 +89,19 @@ export default function DrawOverview() {
   useEffect(() => { setTabsAside(document.getElementById("accounting-tabs-aside")); }, []);
 
   const load = useCallback(async () => {
-    const [p, c, f, w] = await Promise.all([
+    const [p, c, f, w, fu] = await Promise.all([
       db.from("projects").select("id, name, show_on_draws").order("name"),
       db.from("draw_cycles").select("*").order("draw_number", { ascending: false }),
       db.from("draw_flags").select("*"),
       db.from("draw_waivers").select("*").order("sort_order"),
+      db.from("draw_followups").select("*").order("sent_at", { ascending: false }),
     ]);
     if (p.error || c.error || f.error || w.error) toast.error("Failed to load draws.");
     setProjects(p.data ?? []);
     setCycles(c.data ?? []);
     setFlags(f.data ?? []);
     setWaivers(w.data ?? []);
+    setFollowups(fu.data ?? []);
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -348,6 +352,7 @@ export default function DrawOverview() {
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
                       {f.status === "resolved" && f.resolution && <p className="mt-0.5 text-sm text-foreground">Resolved: {f.resolution}</p>}
                       <p className="mt-1 text-xs text-muted-foreground">{[f.owner && `Owner: ${f.owner}`, from && `Draw ${from.draw_number}`, f.source === "auto" && "Found by automatic review"].filter(Boolean).join(" · ")}</p>
+                      <FollowupNote items={followups.filter((x) => x.flag_id === f.id)} />
                       {openFlag === f.id && (
                         <FlagThread flag={f} canEdit={canEdit} onChanged={load}
                           onDraftEmail={() => setDraft({ projectId: selectedProject.id, flagId: f.id, label: f.title })} />
@@ -401,6 +406,7 @@ export default function DrawOverview() {
                               )}
                             </div>
                             {[w.prior_note, w.current_note].filter(Boolean).slice(0, 1).map((note) => <div key={note} title={note ?? undefined} className="max-w-[28rem] truncate text-xs text-muted-foreground">{note}</div>)}
+                            <FollowupNote items={followups.filter((x) => x.draw_cycle_id === w.draw_cycle_id && x.vendor === w.vendor)} />
                           </td>
                           <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
@@ -448,7 +454,7 @@ export default function DrawOverview() {
         </>
       )}
 
-      <DraftEmailDialog target={draft} onClose={() => setDraft(null)} />
+      <DraftEmailDialog target={draft} onClose={() => setDraft(null)} onSent={load} />
 
       <Dialog open={!!flagForm} onOpenChange={(open) => !open && setFlagForm(null)}>
         <DialogContent>

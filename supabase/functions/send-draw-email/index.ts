@@ -125,9 +125,36 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ raw: btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") }),
     });
     if (res.status === 401 || res.status === 403) {
+      const why = (await res.text()).slice(0, 300);
+      const info = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(access)}`).then((r) => r.json()).catch(() => ({}));
+      console.error("send-draw-email refused", mailbox, res.status, why, "granted:", info.scope ?? "unknown");
       return json({ error: "Your Google connection doesn't allow sending yet. Reconnect it once from the Invoices (…) menu.", reconnect: true }, 409);
     }
     if (!res.ok) throw new Error(`Gmail ${res.status}`);
+
+    // Leave a record on the item that it was followed up, so the team can see it. A failure here never undoes the send.
+    try {
+      const userDb = createClient(URL_BASE, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
+      let cycleId: string | null = null, flagId: string | null = null, vendor: string | null = null;
+      if (typeof input.flagId === "string") {
+        const { data: f } = await userDb.from("draw_flags").select("id, draw_cycle_id").eq("id", input.flagId).maybeSingle();
+        if (f) { flagId = f.id; cycleId = f.draw_cycle_id; }
+      } else if (typeof input.waiverId === "string") {
+        const { data: w } = await userDb.from("draw_waivers").select("vendor, draw_cycle_id").eq("id", input.waiverId).maybeSingle();
+        if (w) { vendor = w.vendor; cycleId = w.draw_cycle_id; }
+      }
+      if (cycleId) {
+        const { data: cycle } = await userDb.from("draw_cycles").select("project_id").eq("id", cycleId).maybeSingle();
+        const { data: contacts } = cycle ? await userDb.from("draw_contacts").select("email, contact_name").eq("project_id", cycle.project_id) : { data: [] };
+        const nameOf = (e: string) => String((contacts ?? []).find((c: any) => String(c.email).toLowerCase() === e)?.contact_name ?? "").trim() || e;
+        const { data: me2 } = await admin.from("profiles").select("first_name").eq("user_id", who.user.id).maybeSingle();
+        await admin.from("draw_followups").insert({
+          draw_cycle_id: cycleId, flag_id: flagId, vendor,
+          sent_by: String(me2?.first_name ?? "").trim() || me.split("@")[0],
+          sent_to: to.map(nameOf), subject,
+        });
+      }
+    } catch (e) { console.error("send-draw-email followup", e); }
     return json({ ok: true });
   } catch (e) {
     console.error("send-draw-email", e);

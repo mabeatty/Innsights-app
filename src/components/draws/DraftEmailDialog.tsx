@@ -13,7 +13,7 @@ const db = supabase as any;
 export interface DraftTarget { projectId: string; label: string; flagId?: string; waiverId?: string; vendor?: string }
 
 /** Drafts an email about one open item. The user reviews it and sends it from Gmail. */
-export default function DraftEmailDialog({ target, onClose }: { target: DraftTarget | null; onClose: () => void }) {
+export default function DraftEmailDialog({ target, onClose, onSent }: { target: DraftTarget | null; onClose: () => void; onSent?: () => void }) {
   const [form, setForm] = useState<{ to: string; cc: string; subject: string; body: string } | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -55,7 +55,7 @@ export default function DraftEmailDialog({ target, onClose }: { target: DraftTar
     if (!to.length) return toast.error("Add at least one recipient.");
     setSending(true);
     const { data, error: failed } = await supabase.functions.invoke("send-draw-email", {
-      body: { to, cc: addresses(form.cc), subject: form.subject, body: form.body },
+      body: { to, cc: addresses(form.cc), subject: form.subject, body: form.body, flagId: target?.flagId, waiverId: target?.waiverId },
     });
     setSending(false);
     // A refused call carries its message in the response body.
@@ -63,6 +63,7 @@ export default function DraftEmailDialog({ target, onClose }: { target: DraftTar
     if (reason || failed) return toast.error(reason ?? "The email could not be sent. Try again.");
     toast.success("Email sent.");
     void remember();
+    onSent?.();
     onClose();
   };
 
