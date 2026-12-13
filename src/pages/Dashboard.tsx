@@ -313,7 +313,7 @@ export default function Dashboard() {
                                 className="cursor-pointer select-none"
                                 onClick={() => toggleStatus(statusKey)}
                               >
-                                <td colSpan={6} className="!py-2 !px-6 text-left bg-secondary">
+                                <td colSpan={6} className="!py-2 !px-6 text-left bg-secondary/40">
                                   <div className="flex items-center gap-2">
                                     <ChevronRight className={`h-3 w-3 text-muted-foreground transition-transform duration-200 ${statusCollapsed ? "" : "rotate-90"}`} />
                                     <span className="text-xs font-semibold text-muted-foreground">
