@@ -77,6 +77,7 @@ export default function DrawOverview() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [cycleId, setCycleId] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
+  const [showSettled, setShowSettled] = useState(false);
   const [flagForm, setFlagForm] = useState<{ title: string; detail: string; owner: string; severity: Severity } | null>(null);
   const [newItem, setNewItem] = useState("");
   const [newVendor, setNewVendor] = useState("");
@@ -224,9 +225,11 @@ export default function DrawOverview() {
   const rows = cycle && checkCtx ? cycle.checklist.map((item, i) => ({ item, i, ...checklistRow(item, checkCtx) })) : [];
   const done = rows.filter((r) => r.done).length;
 
+  // Statuses are kept up to date by the waiver scan; this is only for the odd correction, so it reads as plain text until touched.
   const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => (
     <Select value={w[field]} disabled={!canEdit} onValueChange={(v) => save(db.from("draw_waivers").update({ [field]: v }).eq("id", w.id))}>
-      <SelectTrigger aria-label={`${w.vendor} ${field === "prior_status" ? "prior" : "current"} waiver`} className={cn("h-8 w-[112px]", WAIVER_STYLE[w[field]])}>
+      <SelectTrigger aria-label={`${w.vendor} ${field === "prior_status" ? "prior" : "current"} waiver`}
+        className={cn("h-7 w-auto gap-1 rounded-md border-0 bg-transparent px-2 text-sm shadow-none hover:bg-foreground/[0.05] disabled:opacity-100 [&>svg]:opacity-0 group-hover:[&>svg]:opacity-60", WAIVER_STYLE[w[field]])}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -234,6 +237,12 @@ export default function DrawOverview() {
       </SelectContent>
     </Select>
   );
+
+  // Only vendors that still need something are listed; finished and not-applicable ones fold away.
+  const needsAttention = (w: DrawWaiver) => [w.prior_status, w.current_status].some((v) => v === "missing" || v === "issue");
+  const attention = cycleWaivers.filter(needsAttention);
+  const settled = cycleWaivers.filter((w) => !needsAttention(w));
+  const listedWaivers = showSettled ? [...attention, ...settled] : attention;
 
   return (
     <div className="space-y-8">
@@ -254,11 +263,13 @@ export default function DrawOverview() {
               const open = projectFlags(p.id).filter((f) => f.status === "open");
               const blockers = open.filter((f) => f.severity === "blocker").length;
               return (
-                <tr key={p.id} className={cn("group border-b last:border-0", selectedProject?.id === p.id && "bg-muted/50")}>
+                <tr key={p.id}
+                  tabIndex={0} role="button" aria-label={`Show ${p.name}`} aria-pressed={selectedProject?.id === p.id}
+                  onClick={() => { setProjectId(p.id); setCycleId(null); }}
+                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setProjectId(p.id); setCycleId(null); } }}
+                  className={cn("group cursor-pointer border-b outline-none transition-colors last:border-0 hover:bg-muted/40 focus-visible:bg-muted/60", selectedProject?.id === p.id && "bg-muted/50")}>
                   <td className="px-4 py-3">
-                    <button className="text-left font-medium text-foreground hover:underline" onClick={() => { setProjectId(p.id); setCycleId(null); }}>
-                      {p.name}
-                    </button>
+                    <span className="font-medium text-foreground">{p.name}</span>
                     <div className="text-xs text-muted-foreground">Draw {d.draw_number} · {money(d.amount)}</div>
                   </td>
                   <td className="px-4 py-4">
@@ -279,7 +290,7 @@ export default function DrawOverview() {
                       <button
                         aria-label={`Remove ${p.name} from the list`}
                         title="Remove from list"
-                        onClick={() => removeFromList(p.id)}
+                        onClick={(e) => { e.stopPropagation(); removeFromList(p.id); }}
                         className="absolute right-1 top-1 rounded p-1 text-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -397,63 +408,72 @@ export default function DrawOverview() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-xs text-muted-foreground">
-                        <th className="px-4 py-2 text-left text-xs font-medium ">Vendor</th>
-                        <th className="px-2 py-2 text-right text-xs font-medium ">Amount</th>
-                        <th className="px-2 py-2 text-left text-xs font-medium ">Draw {cycle.draw_number - 1} (prior)</th>
-                        <th className="px-2 py-2 text-left text-xs font-medium ">Draw {cycle.draw_number}</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium">Vendor</th>
+                        <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number - 1}</th>
+                        <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number}</th>
                         <th />
                       </tr>
                     </thead>
                     <tbody>
-                      {cycleWaivers.map((w) => (
-                        <tr key={w.id} className="border-b last:border-0 align-top">
+                      {listedWaivers.map((w) => (
+                        <tr key={w.id} className="group border-b last:border-0">
                           <td className="px-4 py-2">
-                            <div className="flex items-center gap-1.5 text-foreground">
-                              {w.vendor}
+                            <div className="flex items-baseline gap-2 text-foreground">
+                              <span>{w.vendor}</span>
+                              <span className="text-xs tabular-nums text-muted-foreground">{money(w.amount)}</span>
                               {w.document_url && (
-                                <a href={w.document_url} target="_blank" rel="noopener noreferrer" title="Open signed waiver" aria-label={`Open ${w.vendor}'s signed waiver`} className="text-muted-foreground hover:text-foreground">
+                                <a href={w.document_url} target="_blank" rel="noopener noreferrer" title="Open signed waiver" aria-label={`Open ${w.vendor}'s signed waiver`} className="self-center text-muted-foreground hover:text-foreground">
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               )}
                               {w.prior_document_url && (
-                                <a href={w.prior_document_url} target="_blank" rel="noopener noreferrer" title="Open unconditional waiver for the prior draw" aria-label={`Open ${w.vendor}'s unconditional waiver`} className="text-muted-foreground hover:text-foreground">
+                                <a href={w.prior_document_url} target="_blank" rel="noopener noreferrer" title="Open unconditional waiver for the prior draw" aria-label={`Open ${w.vendor}'s unconditional waiver`} className="self-center text-muted-foreground hover:text-foreground">
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               )}
                             </div>
-                            {[w.prior_note, w.current_note].filter(Boolean).map((note) => <div key={note} className="text-xs text-muted-foreground">{note}</div>)}
+                            {[w.prior_note, w.current_note].filter(Boolean).slice(0, 1).map((note) => <div key={note} title={note ?? undefined} className="max-w-[28rem] truncate text-xs text-muted-foreground">{note}</div>)}
                           </td>
-                          <td className="px-2 py-2 text-right tabular-nums">{money(w.amount)}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
                           <td className="whitespace-nowrap px-2 py-2 text-right">
-                            {canEdit && (
-                              <Button variant="ghost" size="icon" className="h-8 w-8" title={w.document_url ? "Change waiver link" : "Link signed waiver"} aria-label={`Link ${w.vendor}'s signed waiver`} onClick={() => linkWaiver(w)}>
-                                <Link2 className="h-4 w-4" />
-                              </Button>
-                            )}
-                            {canEdit && [w.prior_status, w.current_status].some((v) => v === "missing" || v === "issue") && (
+                            {canEdit && needsAttention(w) && (
                               <Button variant="ghost" size="icon" className="h-8 w-8" title="Draft email" aria-label={`Draft email about ${w.vendor}`}
                                 onClick={() => setDraft({ projectId: selectedProject.id, waiverId: w.id, vendor: w.vendor, label: `${w.vendor} lien waivers` })}>
                                 <Mail className="h-4 w-4" />
                               </Button>
                             )}
-                            {canEdit && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${w.vendor}`} onClick={() => window.confirm(`Remove ${w.vendor} from this draw's waivers?`) && save(db.from("draw_waivers").delete().eq("id", w.id))}><X className="h-4 w-4" /></Button>}
+                            {canEdit && (
+                              <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                                <Button variant="ghost" size="icon" className="h-8 w-8" title={w.document_url ? "Change waiver link" : "Link signed waiver"} aria-label={`Link ${w.vendor}'s signed waiver`} onClick={() => linkWaiver(w)}>
+                                  <Link2 className="h-4 w-4" />
+                                </Button>
+                                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${w.vendor}`} onClick={() => window.confirm(`Remove ${w.vendor} from this draw's waivers?`) && save(db.from("draw_waivers").delete().eq("id", w.id))}><X className="h-4 w-4" /></Button>
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}
-                      {cycleWaivers.length === 0 && <tr><td colSpan={5} className="px-4 py-4 text-muted-foreground">No vendors listed.</td></tr>}
+                      {cycleWaivers.length === 0 && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">No vendors listed yet. They're added as invoices come in.</td></tr>}
+                      {cycleWaivers.length > 0 && attention.length === 0 && !showSettled && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">Nothing outstanding.</td></tr>}
                     </tbody>
                   </table>
                 </div>
+                {settled.length > 0 && (
+                  <div className="border-t px-4 py-2">
+                    <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setShowSettled((v) => !v)}>
+                      {showSettled ? "Hide" : "Show"} {settled.length} complete or not applicable
+                    </button>
+                  </div>
+                )}
                 {canEdit && (
                   <form className="flex gap-2 border-t p-3" onSubmit={async (e) => {
                     e.preventDefault();
                     if (!newVendor.trim()) return;
                     if (await save(db.from("draw_waivers").insert({ draw_cycle_id: cycle.id, vendor: newVendor.trim(), sort_order: cycleWaivers.length }))) setNewVendor("");
                   }}>
-                    <Input value={newVendor} onChange={(e) => setNewVendor(e.target.value)} placeholder="Add a vendor" className="h-8" />
-                    <Button type="submit" size="sm" variant="outline">Add</Button>
+                    <Input value={newVendor} onChange={(e) => setNewVendor(e.target.value)} placeholder="Add a vendor by hand (usually not needed)" className="h-8 border-0 bg-transparent shadow-none" />
+                    {newVendor.trim() && <Button type="submit" size="sm" variant="outline">Add</Button>}
                   </form>
                 )}
               </Section>
