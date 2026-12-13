@@ -1,10 +1,11 @@
 -- Lien waiver list cleanup.
--- 1. Payees that are not lien holders (utilities, trash and toilet service, legal notices, expense reimbursements)
+-- 1. Payees that are not lien holders or are de minimis (utilities, trash and toilet service, legal notices, expense
+--    reimbursements, Equipment Share, BFS, EMM)
 --    no longer get a waiver row, even when their invoice is coded to a lienable division such as 01.
 -- 2. A short name ("RWH", "JBC") now matches a longer one that starts with it as whole words
 --    ("RWH Construction", "JBC Masonry"), so the list doesn't carry the same payee twice.
 -- 3. Generated rows that were added by mistake are removed from draws still open. Only rows nobody has touched
---    (generated, still "missing", no document linked) are removed.
+--    (still "missing", no document linked) are removed.
 
 create or replace function public.lien_payee_match(a text, b text)
 returns boolean
@@ -61,7 +62,7 @@ begin
       )
       and is_lienable_division(bt.division_number, design)
       -- not lien holders: owner-side payments, card payments, and draw adjustments
-      and lien_payee_key(bt.payee) !~ '(witness development|american express|adjustment|tenant|expens|reimburs|edison|rumpke|waste|dumpster|tidy tim|landmark)'
+      and lien_payee_key(bt.payee) !~ '(witness development|american express|adjustment|tenant|expens|reimburs|edison|rumpke|waste|dumpster|tidy tim|landmark|equipment share|^(bfs|emm)( |$))'
     group by lien_payee_key(bt.payee)
     having sum(bt.amount) > 0 and lien_payee_key(bt.payee) <> ''
     order by sum(bt.amount) desc
@@ -110,14 +111,16 @@ delete from public.draw_waivers w
 using public.draw_cycles dc
 where dc.id = w.draw_cycle_id
   and dc.stage <> 'funded'
-  and w.auto_generated
   and w.current_status = 'missing'
   and w.document_url is null
   and (
-    lien_payee_key(w.vendor) ~ '(witness development|american express|adjustment|tenant|expens|reimburs|edison|rumpke|waste|dumpster|tidy tim|landmark)'
-    or exists (
-      select 1 from public.draw_waivers o
-      where o.draw_cycle_id = w.draw_cycle_id and o.id <> w.id and not o.auto_generated
-        and lien_payee_match(lien_payee_key(o.vendor), lien_payee_key(w.vendor))
+    lien_payee_key(w.vendor) ~ '(witness development|american express|adjustment|tenant|expens|reimburs|edison|rumpke|waste|dumpster|tidy tim|landmark|equipment share|^(bfs|emm)( |$))'
+    or (
+      w.auto_generated
+      and exists (
+        select 1 from public.draw_waivers o
+        where o.draw_cycle_id = w.draw_cycle_id and o.id <> w.id and not o.auto_generated
+          and lien_payee_match(lien_payee_key(o.vendor), lien_payee_key(w.vendor))
+      )
     )
   );
