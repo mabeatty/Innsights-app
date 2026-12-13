@@ -394,7 +394,9 @@ async function run(org: string, opts: { dry: boolean }) {
   };
 
   const place = async (doc: Doc): Promise<Outcome> => {
-    const x = doc.x;
+    let x = doc.x;
+    // A file named "Change order 73 - ..." is a change order, whatever the reader made of it.
+    if (x && (x.kind === "quote" || x.kind === "contract") && /change[\s_-]*order\s*\d+/i.test(doc.file_name)) x = { ...x, kind: "change_order" };
     const out = (status: Outcome["status"], note: string, extra: Partial<Outcome> = {}): Outcome => ({ status, note, ...extra });
     if (!x) return out("unmatched", "The file couldn't be read");
     if (!doc.project_id) return out("unmatched", "Couldn't tell which project this belongs to");
