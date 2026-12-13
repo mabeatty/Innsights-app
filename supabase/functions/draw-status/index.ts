@@ -78,32 +78,48 @@ async function accessToken(refresh: string) {
   if (!res.ok) throw new Error(`Google sign-in failed: ${body.error ?? res.status}`);
   return body.access_token as string;
 }
+// Gmail limits how fast one mailbox can be read, and answers 403/429 when it is hit. Wait and try again instead of giving up.
 async function google(access: string, url: string) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
-  if (!res.ok) throw new Error(`Google ${res.status}`);
-  return res;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+    if (res.ok) return res;
+    if ((res.status === 403 || res.status === 429 || res.status >= 500) && attempt < 4) {
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt)); // 1s, 2s, 4s, 8s
+      continue;
+    }
+    throw new Error(`Google ${res.status}`);
+  }
 }
 
 type Msg = { id: string; from: string; to: string[]; subject: string; snippet: string; at: number; attachment: boolean; files: string[] };
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+const mailCache = new Map<string, Promise<Msg[]>>(); // one search per mailbox and draw number per run
 
-/** Mail from the last 60 days that names this draw, from one mailbox. */
-async function mailAbout(access: string, n: number): Promise<Msg[]> {
+/** Mail from the last 60 days that names this draw, from one mailbox. Headers only; full messages just where attachments matter. */
+function mailAbout(access: string, mailbox: string, n: number, organisation: Set<string>): Promise<Msg[]> {
+  const key = `${mailbox}:${n}`;
+  if (!mailCache.has(key)) mailCache.set(key, readMail(access, n, organisation));
+  return mailCache.get(key)!;
+}
+async function readMail(access: string, n: number, organisation: Set<string>): Promise<Msg[]> {
   const q = `newer_than:60d ("draw ${n}" OR "draw #${n}" OR "draw no. ${n}" OR "draw no ${n}")`;
-  const ids = async (query: string) =>
-    ((await (await google(access, `${GMAIL}?maxResults=40&q=${encodeURIComponent(query)}`)).json()).messages ?? []) as { id: string }[];
-  const withFile = new Set((await ids(`${q} has:attachment`)).map((m) => m.id));
+  const list = (await (await google(access, `${GMAIL}?maxResults=40&q=${encodeURIComponent(q)}`)).json()).messages ?? [];
   const out: Msg[] = [];
-  for (const m of await ids(q)) {
-    const msg = await (await google(access, `${GMAIL}/${m.id}?format=full`)).json();
-    const files: string[] = [];
-    const walk = (p: any) => { if (p?.filename) files.push(String(p.filename)); (p?.parts ?? []).forEach(walk); };
-    walk(msg.payload);
+  const head = "metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject";
+  for (const m of list as { id: string }[]) {
+    const msg = await (await google(access, `${GMAIL}/${m.id}?format=metadata&${head}`)).json();
     const h = (name: string) => (msg.payload?.headers ?? []).find((x: any) => x.name.toLowerCase() === name)?.value ?? "";
-    out.push({
-      id: m.id, from: h("from"), to: [...addressesIn(h("to")), ...addressesIn(h("cc"))], subject: h("subject"),
-      snippet: String(msg.snippet ?? ""), at: Number(msg.internalDate ?? 0), attachment: withFile.has(m.id) || files.length > 0, files,
-    });
+    const to = [...addressesIn(h("to")), ...addressesIn(h("cc"))];
+    const from = h("from");
+    let files: string[] = [];
+    // Attachment names matter only for mail we sent to someone outside; read those in full.
+    const sentOut = addressesIn(from).some((e) => organisation.has(e) || e.endsWith("@witnessinv.com")) && to.some((e) => !e.endsWith("@witnessinv.com"));
+    if (sentOut) {
+      const full = await (await google(access, `${GMAIL}/${m.id}?format=full`)).json();
+      const walk = (p: any) => { if (p?.filename) files.push(String(p.filename)); (p?.parts ?? []).forEach(walk); };
+      walk(full.payload);
+    }
+    out.push({ id: m.id, from, to, subject: h("subject"), snippet: String(msg.snippet ?? ""), at: Number(msg.internalDate ?? 0), attachment: files.length > 0, files });
   }
   return out;
 }
@@ -140,6 +156,7 @@ Return only JSON: [{"id":string,"confirms":boolean,"summary"?:string}] with ever
 }
 
 async function statusOrg(org: string, dry = false) {
+  mailCache.clear();
   const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", org).order("connected_at");
   const accesses: { email: string; access: string }[] = [];
   const problems: string[] = [];
@@ -183,9 +200,9 @@ async function statusOrg(org: string, dry = false) {
       const lenders = new Set((contacts ?? []).filter((x: any) => x.role === "lender").map((x: any) => String(x.email).toLowerCase()));
       const names = [project.name, project.hotel_name].filter(Boolean).map((s: string) => s.toLowerCase());
       const mine = new Set(accesses.map((a) => a.email));
-      const seen = new Map<string, Msg>();
+      const seen = new Map<string, Msg>(); // the same email shows up in several mailboxes; keep one
       for (const a of accesses) {
-        try { for (const m of await mailAbout(a.access, c.draw_number)) if (!seen.has(m.id) && m.at) seen.set(m.id, m); }
+        try { for (const m of await mailAbout(a.access, a.email, c.draw_number, mine)) { const k = `${m.at}|${m.subject}|${m.from}`; if (!seen.has(k) && m.at) seen.set(k, m); } }
         catch (e) { problems.push(`${a.email}: ${e instanceof Error ? e.message : "failed"}`); }
       }
       const about = [...seen.values()].filter((m) => {
