@@ -129,7 +129,7 @@ Return only JSON: [{"id":string,"confirms":boolean,"summary"?:string}] with ever
       messages: [{ role: "user", content: JSON.stringify(items) }],
     }),
   });
-  if (!res.ok) return new Set();
+  if (!res.ok) return new Map();
   const text = ((await res.json()).content ?? []).map((c: any) => c.text ?? "").join("");
   try {
     const rows = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)) as { id: string; confirms: boolean; summary?: string }[];
