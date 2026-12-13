@@ -77,12 +77,23 @@ Deno.serve(async (req) => {
     if (!subject || !body.trim()) return json({ error: "The subject and message can't be empty." }, 400);
 
     // It goes out from the sender's own mailbox, so it lands in their Sent folder and replies come back to them.
+    // Someone may sign in to Innsights with a different address than their work mailbox (a personal login, say). Then the
+    // mailbox is the connected one whose name is theirs: first name before the @, and it is the only one that matches.
+    let mailbox = me;
+    const { data: mailboxes } = await admin.from("google_connections").select("email").eq("organization_id", member.organization_id);
+    const connected = (mailboxes ?? []).map((c: any) => String(c.email).toLowerCase());
+    if (!connected.includes(me)) {
+      const { data: profile } = await admin.from("profiles").select("first_name").eq("user_id", who.user.id).maybeSingle();
+      const first = String(profile?.first_name ?? "").trim().toLowerCase();
+      const same = first ? connected.filter((e) => e.split("@")[0] === first) : [];
+      if (same.length === 1) mailbox = same[0];
+    }
     let access = "";
-    if (delegationOn() && me.endsWith("@witnessinv.com")) {
-      try { access = await delegatedToken(me); } catch { /* not authorised in Google yet: use a saved connection below */ }
+    if (delegationOn() && mailbox.endsWith("@witnessinv.com")) {
+      try { access = await delegatedToken(mailbox); } catch { /* not authorised in Google yet: use a saved connection below */ }
     }
     if (!access) {
-      const { data: conn } = await admin.from("google_connections").select("refresh_token").eq("organization_id", member.organization_id).ilike("email", me).maybeSingle();
+      const { data: conn } = await admin.from("google_connections").select("refresh_token").eq("organization_id", member.organization_id).ilike("email", mailbox).maybeSingle();
       if (!conn?.refresh_token) return json({ error: "Your mailbox isn't connected yet. Connect Google from the Invoices (\u2026) menu to allow sending.", reconnect: true }, 409);
       const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -98,7 +109,7 @@ Deno.serve(async (req) => {
     }
 
     const raw = [
-      `From: ${me}`,
+      `From: ${mailbox}`,
       `To: ${to.join(", ")}`,
       ...(cc.length ? [`Cc: ${cc.join(", ")}`] : []),
       `Subject: =?UTF-8?B?${utf8(subject)}?=`,
