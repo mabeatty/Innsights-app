@@ -19,14 +19,14 @@ const near = (a: number | null | undefined, b: number | null | undefined, tol = 
 
 // ---- which files are worth reading ----------------------------------------------------------------
 
-const WANT = /contract(?!or)|agreement|subcontract|purchase[\s_-]*order|work[\s_-]*order|change[\s_-]*order|proposal|quote|quotation|estimate|executed|a101|a133|a201|b101|g701|\bpo\b|\bco\b|\bpco\b|\bsow\b|bid/i;
-const SKIP = /billing|\bdraw\b|invoice|waiver|lien|release|w-?9|\bcoi\b|certificate|insur|pay[\s_-]*app|application[\s_-]*for[\s_-]*payment|g702|g703|statement|receipt|schedule of values|drawing|plan set|spec(ification)?s?\b|submittal|minutes|agenda|guide|template|brochure|newsletter|resume/i;
+const WANT = /contract(?!or)|agreement|subcontract|purchase[\s_-]*order|work[\s_-]*order|change[\s_-]*order|proposal|quote|quotation|estimate|executed|a101|a133|a201|b101|g701|\bpo\b|\bco\b|\bpco\b|\bcor\b|\bccd\b|directive|\bsow\b|bid/i;
+const SKIP = /billing|(?<![a-z])draw(?![a-z])|invoice|waiver|lien|release|w-?9|\bcoi\b|certificate|insur|pay[\s_-]*app|application[\s_-]*for[\s_-]*payment|g702|g703|statement|receipt|schedule of values|drawing|plan set|spec(ification)?s?\b|submittal|minutes|agenda|guide|template|brochure|newsletter|resume/i;
 
 /** A PDF's file name says it may be a contract, PO, change order or proposal, and doesn't say it is something else. */
 export const worthReading = (fileName: string) => /\.pdf$/i.test(fileName) && WANT.test(fileName) && !SKIP.test(fileName);
 
 export const MAIL_QUERY =
-  'has:attachment filename:pdf newer_than:90d (contract OR agreement OR subcontract OR "purchase order" OR "change order" OR proposal OR quote OR executed OR "work order")';
+  'has:attachment filename:pdf newer_than:150d (contract OR agreement OR subcontract OR "purchase order" OR "change order" OR "change directive" OR proposal OR quote OR executed OR "work order" OR CO OR PCO OR COR)';
 
 // ---- what a document becomes -----------------------------------------------------------------------
 

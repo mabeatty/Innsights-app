@@ -312,16 +312,27 @@ async function run(org: string, opts: { dry: boolean }) {
     if (!acc || read >= MAX_READS || Date.now() - started > BUDGET_MS) continue;
     try {
       const api = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
-      const list = await (await google(acc, `${api}?maxResults=50&q=${encodeURIComponent(MAIL_QUERY)}`)).json();
-      for (const m of list.messages ?? []) {
+      // Several pages, newest first, so a busy inbox doesn't hide older documents behind recent chatter.
+      const messages: { id: string }[] = [];
+      let pageToken = "";
+      for (let page = 0; page < 6; page++) {
+        const res = await (await google(acc, `${api}?maxResults=50&q=${encodeURIComponent(MAIL_QUERY)}${pageToken ? `&pageToken=${pageToken}` : ""}`)).json();
+        messages.push(...(res.messages ?? []));
+        pageToken = res.nextPageToken ?? "";
+        if (!pageToken) break;
+      }
+      for (const m of messages) {
         if (read >= MAX_READS || Date.now() - started > BUDGET_MS) break;
+        if (seen.has(`gmailmsg:${m.id}`)) continue; // already checked all of this email's attachments
         const message = await (await google(acc, `${api}/${m.id}`)).json();
         const parts: any[] = [];
         const walk = (p: any) => { if (p.filename && worthReading(p.filename) && p.body?.attachmentId) parts.push(p); p.parts?.forEach(walk); };
         walk(message.payload ?? {});
+        let capped = false;
         for (const part of parts) {
           const external_id = `gmail:${m.id}:${part.partId}`;
-          if (seen.has(external_id) || read >= MAX_READS || Number(part.body.size) > MAX_BYTES) continue;
+          if (seen.has(external_id) || Number(part.body.size) > MAX_BYTES) continue;
+          if (read >= MAX_READS) { capped = true; continue; } // come back for this one next run
           seen.add(external_id);
           const att = await (await google(acc, `${api}/${m.id}/attachments/${part.body.attachmentId}`)).json();
           let b64 = String(att.data ?? "").replace(/-/g, "+").replace(/_/g, "/");
@@ -338,6 +349,8 @@ async function run(org: string, opts: { dry: boolean }) {
           read++;
           await ingest(base, bytes, hash, { access: acc });
         }
+        // Remember the email is done, so later runs don't download it again.
+        if (!capped) { seen.add(`gmailmsg:${m.id}`); await store({ external_id: `gmailmsg:${m.id}`, file_name: "(email checked)", mailbox: conn.email, status: "filed", note: "Checked" }); }
       }
     } catch (e) {
       problems.push(`${conn.email}: ${e instanceof Error ? e.message : String(e)}`);
