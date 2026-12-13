@@ -220,9 +220,21 @@ export default function DrawOverview() {
   const done = rows.filter((r) => r.done).length;
 
   // Statuses are kept up to date by the waiver scan; this is only for the odd correction, so it reads as plain text until touched.
-  // Statuses are set only by the waiver scan (inboxes and Drive), so they are shown as plain text with no controls.
+  // Statuses are set by the waiver scan. The one thing done by hand is clearing a requirement the scan can't know is already
+  // covered (say, general conditions inside the GC's pay app waiver). That marks the slot not applicable and keeps the reason.
+  const resolveWaiver = async (w: DrawWaiver, field: "prior_status" | "current_status") => {
+    const reason = window.prompt(`${w.vendor}: why is no waiver needed here?`, "Covered by another waiver");
+    if (reason === null) return;
+    const noteField = field === "prior_status" ? "prior_note" : "current_note";
+    await save(db.from("draw_waivers").update({ [field]: "na", [noteField]: `Resolved: ${reason.trim() || "Covered by another waiver"}` }).eq("id", w.id));
+  };
   const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => (
-    <span className={cn("px-2 text-sm", WAIVER_STYLE[w[field]])}>{WAIVER_LABEL[w[field]]}</span>
+    <span className="flex items-center gap-2 px-2 text-sm">
+      <span className={WAIVER_STYLE[w[field]]}>{WAIVER_LABEL[w[field]]}</span>
+      {canEdit && (w[field] === "missing" || w[field] === "issue") && (
+        <button className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => resolveWaiver(w, field)}>Resolve</button>
+      )}
+    </span>
   );
 
   // Only vendors that still need something are listed; finished and not-applicable ones fold away.
@@ -419,7 +431,7 @@ export default function DrawOverview() {
                                 </a>
                               )}
                             </div>
-                            {[w.prior_note, w.current_note].filter(Boolean).slice(0, 1).map((note) => <div key={note} title={note ?? undefined} className="max-w-[28rem] truncate text-xs text-muted-foreground">{note}</div>)}
+                            {[w.prior_note, w.current_note].filter(Boolean).slice(0, 2).map((note) => <div key={note} title={note ?? undefined} className="max-w-[28rem] truncate text-xs text-muted-foreground">{note}</div>)}
                           </td>
                           <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
