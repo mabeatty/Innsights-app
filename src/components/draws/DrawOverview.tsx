@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
 import {
-  STAGES, bySeverity, moveToStage, nextMonthEnd, presetChecklist, checklistRow, rollWaivers, stageIndex, waiverProgress,
+  STAGES, bySeverity, moveToStage, nextMonthEnd, presetChecklist, checklistRow, isRetiredItem, waiverChecklistRows, rollWaivers, stageIndex, waiverProgress,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
 } from "./drawLogic";
 
@@ -213,10 +213,14 @@ export default function DrawOverview() {
   const resolvedCount = allFlags.filter((f) => f.status === "resolved").length;
   const checkCtx = cycle ? {
     stage: cycle.stage,
-    openBlockers: allFlags.filter((f) => f.status === "open" && f.severity === "blocker" && f.draw_cycle_id === cycle.id).length,
+    drawNumber: cycle.draw_number,
     waivers: waivers.filter((w) => w.draw_cycle_id === cycle.id),
   } : null;
-  const rows = cycle && checkCtx ? cycle.checklist.map((item, i) => ({ item, i, ...checklistRow(item, checkCtx) })) : [];
+  // Lien waiver rows are rebuilt from the draw's waivers; saved items keep their position in the saved list so they can still be ticked.
+  const rows = cycle && checkCtx ? [
+    ...waiverChecklistRows(checkCtx).map((r, k) => ({ item: { label: r.label, done: r.done } as ChecklistItem, i: -1 - k, auto: true, done: r.done, note: r.note })),
+    ...cycle.checklist.map((item, i) => ({ item, i, ...checklistRow(item, checkCtx) })).filter((r) => !isRetiredItem(r.item.label)),
+  ] : [];
   const done = rows.filter((r) => r.done).length;
 
   // Statuses are kept up to date by the waiver scan; this is only for the odd correction, so it reads as plain text until touched.

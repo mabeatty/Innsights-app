@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { moveToStage, nextMonthEnd, rollChecklist, rollWaivers, waiverProgress } from "./drawLogic";
+import { checklistRow, isRetiredItem, moveToStage, nextMonthEnd, presetChecklist, rollChecklist, rollWaivers, waiverProgress } from "./drawLogic";
+import { waiverChecklistRows } from "./drawLogic";
 
 describe("draw tracking", () => {
   it("dates the new stage and drops later ones when moving back", () => {
@@ -42,27 +43,47 @@ describe("draw tracking", () => {
   });
 });
 
-describe("preset checklist", () => {
-  it("starts every draw from the same list, with the draw numbers filled in", async () => {
-    const { presetChecklist } = await import("./drawLogic");
+describe("pre-submission checklist", () => {
+  const w = (vendor: string, current_status: any, prior_status: any, current_note: string | null = null) =>
+    ({ vendor, current_status, prior_status, current_note, prior_note: null });
+
+  it("starts every draw with only the items that can't be worked out from waivers", () => {
     const labels = presetChecklist(13).map((i) => i.label);
-    expect(labels).toContain("Conditional lien waivers, Draw 13");
-    expect(labels).toContain("Unconditional lien waivers, Draw 12");
-    expect(presetChecklist(1).some((i) => /^Unconditional/.test(i.label))).toBe(false);
+    expect(labels).toEqual(["Lender forms and inspection report sent", "Sent to bank", "Funding confirmed"]);
     expect(presetChecklist(13).every((i) => !i.done)).toBe(true);
   });
 
-  it("works out automatic items from the draw instead of a saved checkmark", async () => {
-    const { checklistRow } = await import("./drawLogic");
-    const ctx = { stage: "bank" as const, openBlockers: 0, waivers: [
-      { current_status: "received" as const, prior_status: "received" as const },
-      { current_status: "missing" as const, prior_status: "received" as const },
-      { current_status: "na" as const, prior_status: "na" as const },
-    ] };
+  it("hides items older draws saved that are no longer on the list", () => {
+    for (const label of ["Invoices combined into one PDF", "G702/G703 signed and notarized", "Draw check passed, no open blockers",
+      "Invoices loaded and coded to divisions", "Conditional lien waivers, Draw 12", "Unconditional lien waivers, Draw 11"]) {
+      expect(isRetiredItem(label)).toBe(true);
+    }
+    expect(isRetiredItem("Sent to bank")).toBe(false);
+  });
+
+  it("works out automatic items from the draw instead of a saved checkmark", () => {
+    const ctx = { stage: "bank" as const, drawNumber: 12, waivers: [] };
     expect(checklistRow({ label: "Sent to bank", done: false }, ctx)).toMatchObject({ auto: true, done: true });
     expect(checklistRow({ label: "Funding confirmed", done: true }, ctx)).toMatchObject({ auto: true, done: false });
-    expect(checklistRow({ label: "Conditional lien waivers, Draw 12", done: false }, ctx)).toMatchObject({ done: false, note: "1 of 2 received" });
-    expect(checklistRow({ label: "Unconditional lien waivers, Draw 11", done: false }, ctx)).toMatchObject({ done: true });
-    expect(checklistRow({ label: "Invoices combined into one PDF", done: true }, ctx)).toMatchObject({ auto: false, done: true });
+    expect(checklistRow({ label: "Lender forms and inspection report sent", done: true }, ctx)).toMatchObject({ auto: false, done: true });
+  });
+
+  it("lists one row per vendor whose waiver is missing or incorrect", () => {
+    const rows = waiverChecklistRows({ stage: "prepped", drawNumber: 12, waivers: [
+      w("A Electric", "received", "received"),
+      w("B Plumbing", "missing", "received"),
+      w("C Framing", "issue", "missing", "Wrong through date"),
+      w("D Unused", "na", "na"),
+    ] });
+    expect(rows).toEqual([
+      { label: "Conditional lien waivers, Draw 12: B Plumbing", done: false, note: "Not received" },
+      { label: "Conditional lien waivers, Draw 12: C Framing", done: false, note: "Needs correction: Wrong through date" },
+      { label: "Unconditional lien waivers, Draw 11: C Framing", done: false, note: "Not received" },
+    ]);
+  });
+
+  it("collapses a finished group to one done row and skips unconditional waivers on draw 1", () => {
+    const rows = waiverChecklistRows({ stage: "prepped", drawNumber: 1, waivers: [w("A", "received", "na")] });
+    expect(rows).toEqual([{ label: "Conditional lien waivers, Draw 1", done: true, note: "All 1 received" }]);
   });
 });
