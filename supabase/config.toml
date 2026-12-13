@@ -23,3 +23,7 @@ verify_jwt = false
 # Does its own checks: signed-in staff or the schedule's token.
 [functions.draw-status]
 verify_jwt = false
+
+# Does its own checks: signed-in staff or the schedule's token.
+[functions.contract-intake]
+verify_jwt = false

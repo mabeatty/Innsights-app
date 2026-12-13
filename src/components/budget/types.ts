@@ -51,6 +51,7 @@ export interface Contract {
   document_url: string | null;
   document_name: string | null;
   document_path: string | null;
+  source?: "email" | "drive" | null;
   created_at: string;
   updated_at: string;
 }

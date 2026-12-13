@@ -437,6 +437,11 @@ export default function ContractsModule({ projectId, projectName }: Props) {
                             <td className="px-3 py-2 font-mono text-muted-foreground">{c.contract_number || "—"}</td>
                             <td className={cn("px-3 py-2", c.contract_type === "Subcontract" && "pl-6 text-muted-foreground")}>
                               {c.contract_type === "Subcontract" && "↳ "}{c.scope_summary}
+                              {c.source && (
+                                <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground" title="Found and filed by the automatic document scan">
+                                  Added from {c.source === "email" ? "email" : "Drive"}
+                                </span>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-xs">{vendorName(c.vendor_id)}</td>
                             <td className="px-3 py-2 text-right">{fmt(Number(c.original_amount))}</td>
