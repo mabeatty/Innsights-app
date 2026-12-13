@@ -351,8 +351,7 @@ export default function DrawOverview() {
                       <p className="text-sm font-medium text-foreground">{f.title}</p>
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
                       {f.status === "resolved" && f.resolution && <p className="mt-0.5 text-sm text-foreground">Resolved: {f.resolution}</p>}
-                      <p className="mt-1 text-xs text-muted-foreground">{[from && `Draw ${from.draw_number}`, f.source === "auto" && "Found by automatic review"].filter(Boolean).join(" · ")}</p>
-                      <FollowupNote items={followups.filter((x) => x.flag_id === f.id)} />
+                      <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">{[from && `Draw ${from.draw_number}`, f.source === "auto" && "Found by automatic review"].filter(Boolean).join(" · ")}<FollowupNote inline items={followups.filter((x) => x.flag_id === f.id)} /></p>
                       {openFlag === f.id && (
                         <FlagThread flag={f} canEdit={canEdit} onChanged={load}
                           onDraftEmail={() => setDraft({ projectId: selectedProject.id, flagId: f.id, label: f.title })} />
