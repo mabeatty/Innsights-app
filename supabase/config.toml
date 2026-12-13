@@ -19,3 +19,7 @@ verify_jwt = false
 # Does its own checks: signed-in staff or the schedule's token.
 [functions.review-draws]
 verify_jwt = false
+
+# Does its own checks: signed-in staff or the schedule's token.
+[functions.draw-status]
+verify_jwt = false

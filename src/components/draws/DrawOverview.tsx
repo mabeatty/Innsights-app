@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils";
 import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
 import {
-  STAGES, bySeverity, moveToStage, nextMonthEnd, presetChecklist, checklistRow, isRetiredItem, waiverChecklistRows, rollWaivers, stageIndex, waiverProgress,
-  type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type StageKey, type WaiverStatus,
+  STAGES, bySeverity, nextMonthEnd, presetChecklist, checklistRow, isRetiredItem, waiverChecklistRows, rollWaivers, stageIndex, waiverProgress,
+  type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type WaiverStatus,
 } from "./drawLogic";
 
 const db = supabase as any;
@@ -175,25 +175,6 @@ export default function DrawOverview() {
     setBusy(false);
   };
 
-  const setStage = async (stage: StageKey) => {
-    // "Funded" means money has arrived. Never record it without saying who confirmed it and how.
-    if (stage === "funded") {
-      const source = window.prompt("Funded means the money has arrived. Who confirmed it, and how? (e.g. 'Jamie Taylor email Dec 8' or 'wire seen in account')");
-      if (!source?.trim()) return;
-      const items = (cycle.checklist ?? []).map((c: ChecklistItem) =>
-        c.label === "Funding confirmed" ? { ...c, done: true, at: today(), note: `${source.trim()} (recorded by you)` } : c);
-      await save(db.from("draw_cycles").update({ checklist: items }).eq("id", cycle.id));
-    }
-    const ok = await save(db.from("draw_cycles").update({ stage, stage_dates: moveToStage(cycle.stage_dates, stage, today()) }).eq("id", cycle.id));
-    // Funded is one fact: the draw's record in Draw History says Approved too, so the two never disagree.
-    if (ok && stage === "funded") {
-      await db.from("draw_history").update({ status: "Approved" })
-        .eq("project_id", cycle.project_id).eq("draw_number", cycle.draw_number).eq("status", "Submitted");
-    }
-    // A stage change is a good moment for the automatic review to look again.
-    if (ok) supabase.functions.invoke("review-draws", { body: {} }).then(() => load());
-  };
-
   const saveChecklist = (checklist: ChecklistItem[]) =>
     save(db.from("draw_cycles").update({ checklist }).eq("id", cycle.id));
 
@@ -334,18 +315,16 @@ export default function DrawOverview() {
               const when = i <= at ? day(cycle.stage_dates[s.key]) : "";
               return (
                 <li key={s.key}>
-                  <button
-                    disabled={!canEdit}
+                  <span
                     aria-current={i === at ? "step" : undefined}
                     title={when ? `${s.label} · ${when}` : s.label}
-                    onClick={() => setStage(s.key)}
-                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors",
-                      i === at ? "bg-primary font-medium text-primary-foreground" : i < at ? "text-foreground enabled:hover:bg-foreground/[0.06]" : "text-muted-foreground enabled:hover:text-foreground")}
+                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm",
+                      i === at ? "bg-primary font-medium text-primary-foreground" : i < at ? "text-foreground" : "text-muted-foreground")}
                   >
                     {i < at && <Check className="h-3.5 w-3.5 text-muted-foreground" />}
                     {s.label}
                     {i === at && when && <span className="text-xs opacity-80">{when}</span>}
-                  </button>
+                  </span>
                 </li>
               );
             })}
