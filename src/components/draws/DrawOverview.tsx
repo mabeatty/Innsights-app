@@ -79,7 +79,6 @@ export default function DrawOverview() {
   const [showResolved, setShowResolved] = useState(false);
   const [showSettled, setShowSettled] = useState(false);
   const [flagForm, setFlagForm] = useState<{ title: string; detail: string; owner: string; severity: Severity } | null>(null);
-  const [newItem, setNewItem] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<DraftTarget | null>(null);
   const [openFlag, setOpenFlag] = useState<string | null>(null);
@@ -175,9 +174,6 @@ export default function DrawOverview() {
     setBusy(false);
   };
 
-  const saveChecklist = (checklist: ChecklistItem[]) =>
-    save(db.from("draw_cycles").update({ checklist }).eq("id", cycle.id));
-
   const addFlag = async () => {
     if (!flagForm?.title.trim()) return;
     const ok = await save(db.from("draw_flags").insert({
@@ -195,12 +191,14 @@ export default function DrawOverview() {
   const checkCtx = cycle ? {
     stage: cycle.stage,
     drawNumber: cycle.draw_number,
+    lenderSent: (cycle as { stage_evidence?: { lender?: { sent?: boolean } } }).stage_evidence?.lender?.sent === true,
     waivers: waivers.filter((w) => w.draw_cycle_id === cycle.id),
   } : null;
   // Lien waiver rows are rebuilt from the draw's waivers; saved items keep their position in the saved list so they can still be ticked.
   const rows = cycle && checkCtx ? [
     ...waiverChecklistRows(checkCtx).map((r, k) => ({ item: { label: r.label, done: r.done } as ChecklistItem, i: -1 - k, auto: true, done: r.done, note: r.note })),
-    ...cycle.checklist.map((item, i) => ({ item, i, ...checklistRow(item, checkCtx) })).filter((r) => !isRetiredItem(r.item.label)),
+    // Saved items the status check doesn't track are left out: nothing on this list is ticked by hand.
+    ...cycle.checklist.flatMap((item, i) => { const r = checklistRow(item, checkCtx); return r ? [{ item, i, ...r }] : []; }),
   ] : [];
   const done = rows.filter((r) => r.done).length;
 
@@ -434,30 +432,16 @@ export default function DrawOverview() {
             <div className="xl:col-span-2">
               <Section title="Pre-submission checklist" aside={<span className="text-xs text-muted-foreground">{done} of {rows.length} done</span>}>
                 <ul className="divide-y">
-                  {rows.map(({ item, i, auto, done: isDone, note }) => (
+                  {rows.map(({ item, i, done: isDone, note }) => (
                     <li key={`${item.label}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
-                      <Checkbox
-                        id={`check-${i}`} className="mt-0.5" checked={isDone} disabled={!canEdit || auto}
-                        onCheckedChange={(v) => saveChecklist(cycle.checklist.map((c, j) => j === i ? { ...c, done: v === true, at: v === true ? today() : undefined } : c))}
-                      />
+                      <Checkbox id={`check-${i}`} className="mt-0.5" checked={isDone} disabled />
                       <label htmlFor={`check-${i}`} className="min-w-0 flex-1 text-sm text-foreground">
                         {item.label}
                         {note && <span className="block text-xs text-muted-foreground">{note}</span>}
                       </label>
-                      <span className="text-xs text-muted-foreground">{auto ? "Automatic" : isDone ? day(item.at) : ""}</span>
                     </li>
                   ))}
                 </ul>
-                {canEdit && (
-                  <form className="flex gap-2 border-t p-3" onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!newItem.trim()) return;
-                    if (await saveChecklist([...cycle.checklist, { label: newItem.trim(), done: false }])) setNewItem("");
-                  }}>
-                    <Input value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="Add an item" className="h-8" />
-                    <Button type="submit" size="sm" variant="outline">Add</Button>
-                  </form>
-                )}
               </Section>
             </div>
           </div>

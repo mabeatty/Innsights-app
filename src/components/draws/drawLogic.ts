@@ -93,7 +93,7 @@ export function nextMonthEnd(periodTo: string): string {
 /* ── Pre-submission checklist ──
  * Items are worked out from the draw's own data each time they're shown, so nobody checks them off and they can't go stale.
  * The lien waiver rows are rebuilt for every draw from the vendors whose waivers are missing or have a problem. */
-export type AutoKey = "bank" | "funded";
+export type AutoKey = "lender" | "bank" | "funded";
 
 export function presetLabels(_n: number): string[] {
   return [
@@ -106,6 +106,7 @@ export function presetLabels(_n: number): string[] {
 export const presetChecklist = (n: number): ChecklistItem[] => presetLabels(n).map((label) => ({ label, done: false }));
 
 const AUTO_RULES: [RegExp, AutoKey][] = [
+  [/^lender forms/i, "lender"],
   [/^sent to bank/i, "bank"],
   [/^funding confirmed/i, "funded"],
 ];
@@ -121,6 +122,8 @@ export const isRetiredItem = (label: string) => RETIRED_ITEMS.some((re) => re.te
 export interface ChecklistContext {
   stage: StageKey;
   drawNumber: number;
+  /** The lender forms and inspection report went out with an email about this draw (found by the status check). */
+  lenderSent?: boolean;
   waivers: Pick<DrawWaiver, "vendor" | "current_status" | "prior_status" | "current_note" | "prior_note">[];
 }
 
@@ -142,9 +145,10 @@ export function waiverChecklistRows(ctx: ChecklistContext): WaiverChecklistRow[]
 /** What to show for one saved item: automatic ones are decided by the draw's data, the rest by what was saved. */
 export function checklistRow(item: ChecklistItem, ctx: ChecklistContext) {
   const key = autoKeyFor(item.label);
-  if (!key) return { auto: false, done: item.done, note: item.note };
+  if (!key) return null;
   const at = (s: StageKey) => stageIndex(ctx.stage) >= stageIndex(s);
   switch (key) {
+    case "lender": return { auto: true, done: ctx.lenderSent === true || at("bank"), note: undefined };
     case "bank": return { auto: true, done: at("bank"), note: undefined };
     case "funded": return { auto: true, done: ctx.stage === "funded", note: item.note };
   }

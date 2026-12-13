@@ -61,11 +61,14 @@ describe("pre-submission checklist", () => {
     expect(isRetiredItem("Sent to bank")).toBe(false);
   });
 
-  it("works out automatic items from the draw instead of a saved checkmark", () => {
+  it("works out every item from the draw, and ignores saved items it doesn't track", () => {
     const ctx = { stage: "bank" as const, drawNumber: 12, waivers: [] };
     expect(checklistRow({ label: "Sent to bank", done: false }, ctx)).toMatchObject({ auto: true, done: true });
     expect(checklistRow({ label: "Funding confirmed", done: true }, ctx)).toMatchObject({ auto: true, done: false });
-    expect(checklistRow({ label: "Lender forms and inspection report sent", done: true }, ctx)).toMatchObject({ auto: false, done: true });
+    expect(checklistRow({ label: "Lender forms and inspection report sent", done: false }, ctx)).toMatchObject({ done: true });
+    expect(checklistRow({ label: "Lender forms and inspection report sent", done: false }, { ...ctx, stage: "check", lenderSent: true })).toMatchObject({ done: true });
+    expect(checklistRow({ label: "Lender forms and inspection report sent", done: true }, { ...ctx, stage: "check" })).toMatchObject({ done: false });
+    expect(checklistRow({ label: "Collect a document", done: false }, ctx)).toBeNull();
   });
 
   it("gives each draw's lien waivers their own item, done only when everything owed is in", () => {

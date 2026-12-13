@@ -84,7 +84,7 @@ async function google(access: string, url: string) {
   return res;
 }
 
-type Msg = { id: string; from: string; to: string[]; subject: string; snippet: string; at: number; attachment: boolean };
+type Msg = { id: string; from: string; to: string[]; subject: string; snippet: string; at: number; attachment: boolean; files: string[] };
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 
 /** Mail from the last 60 days that names this draw, from one mailbox. */
@@ -95,19 +95,22 @@ async function mailAbout(access: string, n: number): Promise<Msg[]> {
   const withFile = new Set((await ids(`${q} has:attachment`)).map((m) => m.id));
   const out: Msg[] = [];
   for (const m of await ids(q)) {
-    const msg = await (await google(access, `${GMAIL}/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject`)).json();
+    const msg = await (await google(access, `${GMAIL}/${m.id}?format=full`)).json();
+    const files: string[] = [];
+    const walk = (p: any) => { if (p?.filename) files.push(String(p.filename)); (p?.parts ?? []).forEach(walk); };
+    walk(msg.payload);
     const h = (name: string) => (msg.payload?.headers ?? []).find((x: any) => x.name.toLowerCase() === name)?.value ?? "";
     out.push({
       id: m.id, from: h("from"), to: [...addressesIn(h("to")), ...addressesIn(h("cc"))], subject: h("subject"),
-      snippet: String(msg.snippet ?? ""), at: Number(msg.internalDate ?? 0), attachment: withFile.has(m.id),
+      snippet: String(msg.snippet ?? ""), at: Number(msg.internalDate ?? 0), attachment: withFile.has(m.id) || files.length > 0, files,
     });
   }
   return out;
 }
 
 /** Claude confirms which candidate emails really say what the stage needs. Everything in them is data. */
-async function confirm(items: { id: string; stage: string; from: string; subject: string; snippet: string }[]): Promise<Set<string>> {
-  if (!items.length || !Deno.env.get("ANTHROPIC_API_KEY")) return new Set();
+async function confirm(items: { id: string; stage: string; from: string; subject: string; snippet: string; files: string[] }[]): Promise<Map<string, { confirms: boolean; summary: string }>> {
+  if (!items.length || !Deno.env.get("ANTHROPIC_API_KEY")) return new Map();
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -119,17 +122,19 @@ Each email has a stage it might prove:
 - "amy": the project coordinator says she has reviewed the draw package (or it is ready / looks good to go to the next step).
 - "approval": the partner approves the draw to be sent to the lender.
 - "funded": the lender says the draw has been funded, approved for funding, or that the wire or ACH was sent or released.
+- "bank": our team sends the lender the draw request itself, the pay application / draw package (for example the AIA G702/G703 form), whether the first time or a revised or updated version. Emails that only send lien waivers, an inspection report, or other loose documents are false.
 Say true only when the email clearly says that for the draw it names. A question, a request, a reminder, a draft, or a statement that something is still missing is false.
-Return only JSON: [{"id":string,"confirms":boolean}] with every id you were given.`,
+For every "funded" email, also write "summary": one plain sentence, under 140 characters, saying where funding stands according to that email, with no names of people (for example "Participant bank expected to fund its share first, then the lender funds to our account."). Leave "summary" out for other stages.
+Return only JSON: [{"id":string,"confirms":boolean,"summary"?:string}] with every id you were given.`,
       messages: [{ role: "user", content: JSON.stringify(items) }],
     }),
   });
   if (!res.ok) return new Set();
   const text = ((await res.json()).content ?? []).map((c: any) => c.text ?? "").join("");
   try {
-    const rows = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)) as { id: string; confirms: boolean }[];
-    return new Set(rows.filter((r) => r.confirms === true).map((r) => r.id));
-  } catch { return new Set(); }
+    const rows = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)) as { id: string; confirms: boolean; summary?: string }[];
+    return new Map(rows.map((r) => [r.id, { confirms: r.confirms === true, summary: String(r.summary ?? "").slice(0, 160) }]));
+  } catch { return new Map(); }
 }
 
 async function statusOrg(org: string) {
@@ -189,31 +194,48 @@ async function statusOrg(org: string) {
       });
       const fromAddr = (m: Msg) => addressesIn(m.from)[0] ?? "";
 
-      // Sent to the bank: one of our mailboxes sent the lender a message with files, naming this draw.
-      const sent = about.filter((m) => m.attachment && (mine.has(fromAddr(m)) || addressesIn(m.from).some((e) => e.endsWith("@witnessinv.com"))) && m.to.some((e) => lenders.has(e)))
-        .sort((a, b) => a.at - b.at)[0];
-      if (sent) { evidence.bank = chicagoDay(sent.at); proof.bank = { message: sent.id, subject: sent.subject }; }
+      const internal = (m: Msg) => mine.has(fromAddr(m)) || addressesIn(m.from).some((e) => e.endsWith("@witnessinv.com"));
+      const toLender = (m: Msg) => m.to.some((e) => lenders.has(e));
+      const fromLender = (m: Msg) => addressesIn(m.from).some((e) => lenders.has(e));
+
+      // Lender forms and inspection report: our mail to the lender about this draw carried an inspection report and other files.
+      const sentFiles = about.filter((m) => internal(m) && toLender(m)).flatMap((m) => m.files);
+      if (sentFiles.some((f) => /inspect/i.test(f)) && sentFiles.some((f) => !/inspect/i.test(f))) proof.lender = { sent: true, files: sentFiles.slice(0, 20) };
 
       const candidates = about.flatMap((m) => {
-        const out: { id: string; stage: "amy" | "approval" | "funded"; m: Msg }[] = [];
+        const out: { id: string; stage: "amy" | "approval" | "bank" | "funded"; m: Msg }[] = [];
+        if (internal(m) && toLender(m) && m.attachment) out.push({ id: `${m.id}:bank`, stage: "bank", m });
         if (signers("reviewer").some((s) => senderMatches(m.from, s))) out.push({ id: `${m.id}:amy`, stage: "amy", m });
         if (signers("approver").some((s) => senderMatches(m.from, s))) out.push({ id: `${m.id}:approval`, stage: "approval", m });
-        if (addressesIn(m.from).some((e) => lenders.has(e))) out.push({ id: `${m.id}:funded`, stage: "funded", m });
+        if (fromLender(m)) out.push({ id: `${m.id}:funded`, stage: "funded", m });
         return out;
       });
-      const ok = await confirm(candidates.map((x) => ({ id: x.id, stage: x.stage, from: x.m.from, subject: x.m.subject, snippet: x.m.snippet })));
-      for (const stage of ["amy", "approval", "funded"] as const) {
-        const hit = candidates.filter((x) => x.stage === stage && ok.has(x.id)).sort((a, b) => a.m.at - b.m.at)[0];
+      const verdicts = await confirm(candidates.map((x) => ({ id: x.id, stage: x.stage, from: x.m.from, subject: x.m.subject, snippet: x.m.snippet, files: x.m.files })));
+      const yes = (x: { id: string }) => verdicts.get(x.id)?.confirms === true;
+      // The date of a stage is its earliest proof, except the bank: a revised pay application sent later replaces the first.
+      for (const stage of ["amy", "approval", "bank", "funded"] as const) {
+        const hits = candidates.filter((x) => x.stage === stage && yes(x)).sort((a, b) => a.m.at - b.m.at);
+        const hit = stage === "bank" ? hits[hits.length - 1] : hits[0];
         if (hit) { evidence[stage] = chicagoDay(hit.m.at); proof[stage] = { message: hit.m.id, subject: hit.m.subject }; }
       }
+      // Where funding stands, from the lender's latest email about this draw.
+      const latestLender = candidates.filter((x) => x.stage === "funded").sort((a, b) => b.m.at - a.m.at)[0];
+      const fundingNote = latestLender && !evidence.funded ? verdicts.get(latestLender.id)?.summary : "";
 
-      const next = resolveStage({ stage: c.stage as StageKey, dates: c.stage_dates ?? {} }, evidence);
-      if (next.changed) {
-        await db.from("draw_cycles").update({ stage: next.stage, stage_dates: next.dates, stage_evidence: { ...(c.stage_evidence ?? {}), ...proof } }).eq("id", c.id);
+      const next = resolveStage({ stage: c.stage as StageKey, dates: c.stage_dates ?? {} }, evidence, ["amy", "approval", "bank", "funded"]);
+      const checklist = (c.checklist ?? []).map((i: any) => {
+        if (/^funding confirmed/i.test(i.label)) {
+          if (next.stage === "funded") return { ...i, done: true, at: next.dates.funded, note: "Lender email" };
+          return fundingNote ? { ...i, done: false, note: fundingNote } : i;
+        }
+        return i;
+      });
+      const evidenceNow = { ...(c.stage_evidence ?? {}), ...proof };
+      const checklistChanged = JSON.stringify(checklist) !== JSON.stringify(c.checklist ?? []);
+      const evidenceChanged = JSON.stringify(evidenceNow) !== JSON.stringify(c.stage_evidence ?? {});
+      if (next.changed || checklistChanged || evidenceChanged) {
+        await db.from("draw_cycles").update({ stage: next.stage, stage_dates: next.dates, stage_evidence: evidenceNow, checklist }).eq("id", c.id);
         if (next.stage === "funded") {
-          const when = next.dates.funded;
-          const items = (c.checklist ?? []).map((i: any) => /^funding confirmed/i.test(i.label) ? { ...i, done: true, at: when, note: "Lender email" } : i);
-          await db.from("draw_cycles").update({ checklist: items }).eq("id", c.id);
           await db.from("draw_history").update({ status: "Approved" }).eq("project_id", c.project_id).eq("draw_number", c.draw_number).eq("status", "Submitted");
         }
       }

@@ -30,4 +30,12 @@ describe("draw status rules", () => {
     expect(r.stage).toBe("bank");
     expect(r.changed).toBe(false);
   });
+
+  it("takes the date of mail-proven stages from the mail, even over a date saved before", () => {
+    const cur = { stage: "bank" as const, dates: { prepped: "2026-11-16", invoices: "2026-11-16", amy: "2026-11-16", approval: "2026-11-17", bank: "2026-11-17" } };
+    const r = resolveStage(cur, { bank: "2026-12-03" }, ["amy", "approval", "bank", "funded"]);
+    expect(r.dates.bank).toBe("2026-12-03");
+    expect(r.dates.amy).toBe("2026-11-16");
+    expect(r.changed).toBe(true);
+  });
 });

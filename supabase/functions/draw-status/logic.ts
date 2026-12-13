@@ -20,11 +20,13 @@ export const senderMatches = (from: string, match: string) => from.toLowerCase()
 
 /**
  * Where the draw stands, from what has been shown to be true. A later stage being true means every earlier one was
- * too, so earlier dates are filled in from it. A draw only ever moves forward.
+ * too, so earlier dates are filled in from it. A draw only ever moves forward. Stages listed in `override` take
+ * their date from the evidence even when a date was saved before.
  */
 export function resolveStage(
   current: { stage: StageKey; dates: Record<string, string> },
   evidence: Evidence,
+  override: StageKey[] = [],
 ): { stage: StageKey; dates: Record<string, string>; changed: boolean } {
   let top = idx(current.stage);
   for (const k of STAGE_KEYS) if (evidence[k] && idx(k) > top) top = idx(k);
@@ -33,7 +35,7 @@ export function resolveStage(
   let later = "";
   for (let i = top; i >= 0; i--) {
     const k = STAGE_KEYS[i];
-    const own = dates[k] ?? evidence[k];
+    const own = override.includes(k) && evidence[k] ? evidence[k] : (dates[k] ?? evidence[k]);
     if (own) { dates[k] = own; later = own; } else if (later) dates[k] = later;
   }
   const stage = STAGE_KEYS[top];

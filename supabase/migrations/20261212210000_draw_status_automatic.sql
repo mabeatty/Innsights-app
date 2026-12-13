@@ -29,3 +29,8 @@ select cron.schedule('draw-status-hourly', '41 13-23 * * 1-5', $$
     timeout_milliseconds := 150000
   );
 $$);
+
+-- Checklist notes no longer name a person: the status check is the source.
+update public.draw_cycles
+set checklist = replace(replace(checklist::text, ' (Alex)', ''), ' (recorded by you)', '')::jsonb
+where checklist::text like '% (Alex)%' or checklist::text like '% (recorded by you)%';
