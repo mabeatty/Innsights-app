@@ -14,7 +14,12 @@ const json = (body: unknown, status = 200) =>
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const REDIRECT = `${URL_BASE}/functions/v1/google-intake`;
-const SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
+// What every connected inbox must grant for Innsights to work.
+const REQUIRED_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
+// Asked for now so later features (labelling processed mail, drafts, calendar entries, Google Docs and Sheets) never need another reconnect.
+// They are requested but not required: an inbox that leaves one unticked still connects.
+const EXTRA_SCOPES = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/spreadsheets";
+const SCOPES = `${REQUIRED_SCOPES} ${EXTRA_SCOPES}`;
 const DOMAIN = "@witnessinv.com";
 const MAX_DOCS = 12; // per run, to stay inside the function time limit
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -607,13 +612,14 @@ async function callback(url: URL) {
   const profile = await (await google(grant.access_token, "https://gmail.googleapis.com/gmail/v1/users/me/profile")).json();
   if (!profile.emailAddress?.toLowerCase().endsWith(DOMAIN)) return say(`Only a ${DOMAIN} account can be connected.`);
   const granted = String(grant.scope ?? "").split(" "); // exact match: "drive" must not be satisfied by "drive.readonly"
-  if (!grant.refresh_token || !SCOPES.split(" ").every((s) => granted.includes(s))) {
+  if (!grant.refresh_token || !REQUIRED_SCOPES.split(" ").every((s) => granted.includes(s))) {
     return say("Gmail (reading and sending) and Drive access are all needed. Click Connect Google again and tick every box.");
   }
   // One saved connection per inbox: connecting a second inbox adds to the first, and reconnecting one refreshes it.
   const { error } = await db.from("google_connections").upsert({
     organization_id: pending.organization_id, email: String(profile.emailAddress).toLowerCase(), refresh_token: grant.refresh_token,
     connected_by: pending.user_id, connected_at: new Date().toISOString(), last_run_at: null, last_error: null,
+    granted_scopes: granted.join(" "),
   }, { onConflict: "organization_id,email" });
   if (error) return say("The connection could not be saved. Try again from Innsights.");
   return say(`Connected ${profile.emailAddress}. You can close this tab and return to Innsights.`);
@@ -676,7 +682,7 @@ Deno.serve(async (req) => {
         await db.from("google_oauth_states").insert({ state, organization_id: who.org, user_id: who.user });
         const q = new URLSearchParams({
           client_id: Deno.env.get("GOOGLE_OAUTH_CLIENT_ID")!, redirect_uri: REDIRECT, response_type: "code",
-          scope: SCOPES, access_type: "offline", prompt: "consent", state, hd: DOMAIN.slice(1),
+          scope: SCOPES, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state, hd: DOMAIN.slice(1),
         });
         return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` });
       }
