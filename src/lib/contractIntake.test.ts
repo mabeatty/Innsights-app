@@ -18,6 +18,9 @@ describe("which files are read", () => {
     expect(worthReading("Unconditional Lien Waiver - Draw 9.pdf")).toBe(false);
     expect(worthReading("Contract Insurance Certificate.pdf")).toBe(false);
     expect(worthReading("Proposal.docx")).toBe(false);
+    expect(worthReading("Combined Contractor Billings.pdf")).toBe(false);
+    expect(worthReading("00 217_Cooperative Agreement _Exhibit D-Appendix I_Draw 5_Executed.pdf")).toBe(false);
+    expect(worthReading("Contractor Agreement - Executed.pdf")).toBe(true);
   });
 });
 
