@@ -294,7 +294,7 @@ export default function Dashboard() {
                           className="cursor-pointer select-none"
                           onClick={() => toggleType(typeGroup.label)}
                         >
-                          <td colSpan={6} className="!py-3 text-left bg-primary/10">
+                          <td colSpan={6} className="!pt-5 !pb-2 text-left">
                             <div className="flex items-center gap-2">
                               <ChevronRight className={`h-3.5 w-3.5 text-primary transition-transform duration-200 ${typeCollapsed ? "" : "rotate-90"}`} />
                               <span className="text-sm font-semibold text-primary">
@@ -313,7 +313,7 @@ export default function Dashboard() {
                                 className="cursor-pointer select-none"
                                 onClick={() => toggleStatus(statusKey)}
                               >
-                                <td colSpan={6} className="!py-2 !px-6 text-left">
+                                <td colSpan={6} className="!py-2 !px-6 text-left bg-secondary">
                                   <div className="flex items-center gap-2">
                                     <ChevronRight className={`h-3 w-3 text-muted-foreground transition-transform duration-200 ${statusCollapsed ? "" : "rotate-90"}`} />
                                     <span className="text-xs font-semibold text-muted-foreground">
