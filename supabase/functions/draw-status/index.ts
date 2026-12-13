@@ -109,8 +109,10 @@ async function mailAbout(access: string, n: number): Promise<Msg[]> {
 }
 
 /** Claude confirms which candidate emails really say what the stage needs. Everything in them is data. */
+let lastConfirmError = "";
 async function confirm(items: { id: string; stage: string; from: string; subject: string; snippet: string; files: string[] }[]): Promise<Map<string, { confirms: boolean; summary: string }>> {
-  if (!items.length || !Deno.env.get("ANTHROPIC_API_KEY")) return new Map();
+  if (!items.length) return new Map();
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) { lastConfirmError = "no ANTHROPIC_API_KEY"; return new Map(); }
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -121,7 +123,7 @@ async function confirm(items: { id: string; stage: string; from: string; subject
 Each email has a stage it might prove:
 - "amy": the project coordinator says she has reviewed the draw package (or it is ready / looks good to go to the next step).
 - "approval": the partner approves the draw to be sent to the lender.
-- "funded": the lender says the draw has been funded, approved for funding, or that the wire or ACH was sent or released.
+- "funded": the lender says the money for this draw has already been sent to us: the wire or ACH has been sent or released, or the draw has been funded. False for anything in the future or conditional (will fund, expected to fund, approved and awaiting funding), for a participant or partner bank funding its share first, and for partial funding.
 - "bank": our team sends the lender the draw request itself, the pay application / draw package (for example the AIA G702/G703 form), whether the first time or a revised or updated version. Emails that only send lien waivers, an inspection report, or other loose documents are false.
 Say true only when the email clearly says that for the draw it names. A question, a request, a reminder, a draft, or a statement that something is still missing is false.
 For every "funded" email, also write "summary": one plain sentence, under 140 characters, saying where funding stands according to that email, with no names of people (for example "Participant bank expected to fund its share first, then the lender funds to our account."). Leave "summary" out for other stages.
@@ -129,7 +131,7 @@ Return only JSON: [{"id":string,"confirms":boolean,"summary"?:string}] with ever
       messages: [{ role: "user", content: JSON.stringify(items) }],
     }),
   });
-  if (!res.ok) return new Map();
+  if (!res.ok) { console.error("draw-status confirm", res.status, (await res.text()).slice(0, 300)); lastConfirmError = `Claude ${res.status}`; return new Map(); }
   const text = ((await res.json()).content ?? []).map((c: any) => c.text ?? "").join("");
   try {
     const rows = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)) as { id: string; confirms: boolean; summary?: string }[];
@@ -239,7 +241,7 @@ async function statusOrg(org: string) {
           await db.from("draw_history").update({ status: "Approved" }).eq("project_id", c.project_id).eq("draw_number", c.draw_number).eq("status", "Submitted");
         }
       }
-      results.push({ project: project.name, draw: c.draw_number, from: c.stage, to: next.stage, evidence: Object.keys(evidence) });
+      results.push({ project: project.name, draw: c.draw_number, from: c.stage, to: next.stage, evidence: Object.keys(evidence), mail: { found: seen.size, about: about.length, candidates: candidates.length, confirmed: candidates.filter(yes).length, confirmError: lastConfirmError || undefined } });
     } catch (e) {
       console.error("draw-status", c.id, e);
       results.push({ draw: c.draw_number, error: e instanceof Error ? e.message : "failed" });
