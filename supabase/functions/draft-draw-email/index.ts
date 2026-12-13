@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       project: project?.hotel_name || project?.name,
       draw_number: n,
       item: flagId
-        ? { title: item.title, internal_detail: item.detail, owner: item.owner }
+        ? { title: item.title, internal_detail: item.detail }
         : { lien_waivers_for_vendor: item.vendor, amount_this_draw: item.amount },
       lien_waivers: (waivers ?? [])
         .filter((w) => flagId || w.vendor === item.vendor)

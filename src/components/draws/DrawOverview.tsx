@@ -80,7 +80,7 @@ export default function DrawOverview() {
   const [cycleId, setCycleId] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [showSettled, setShowSettled] = useState(false);
-  const [flagForm, setFlagForm] = useState<{ title: string; detail: string; owner: string; severity: Severity } | null>(null);
+  const [flagForm, setFlagForm] = useState<{ title: string; detail: string; severity: Severity } | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<DraftTarget | null>(null);
   const [openFlag, setOpenFlag] = useState<string | null>(null);
@@ -182,7 +182,7 @@ export default function DrawOverview() {
     if (!flagForm?.title.trim()) return;
     const ok = await save(db.from("draw_flags").insert({
       draw_cycle_id: cycle.id, title: flagForm.title.trim(), detail: flagForm.detail.trim() || null,
-      owner: flagForm.owner.trim() || null, severity: flagForm.severity,
+      severity: flagForm.severity,
     }));
     if (ok) setFlagForm(null);
   };
@@ -337,7 +337,7 @@ export default function DrawOverview() {
             aside={
               <div className="flex items-center gap-2">
                 {resolvedCount > 0 && <Button variant="ghost" size="sm" onClick={() => setShowResolved((v) => !v)}>{showResolved ? "Hide" : "Show"} resolved ({resolvedCount})</Button>}
-                {canEdit && <Button size="sm" variant="outline" onClick={() => setFlagForm({ title: "", detail: "", owner: "", severity: "warning" })}><Plus className="mr-1 h-4 w-4" />Add flag</Button>}
+                {canEdit && <Button size="sm" variant="outline" onClick={() => setFlagForm({ title: "", detail: "", severity: "warning" })}><Plus className="mr-1 h-4 w-4" />Add flag</Button>}
               </div>
             }
           >
@@ -351,7 +351,7 @@ export default function DrawOverview() {
                       <p className="text-sm font-medium text-foreground">{f.title}</p>
                       {f.detail && <p className="mt-0.5 text-sm text-muted-foreground">{f.detail}</p>}
                       {f.status === "resolved" && f.resolution && <p className="mt-0.5 text-sm text-foreground">Resolved: {f.resolution}</p>}
-                      <p className="mt-1 text-xs text-muted-foreground">{[f.owner && `Owner: ${f.owner}`, from && `Draw ${from.draw_number}`, f.source === "auto" && "Found by automatic review"].filter(Boolean).join(" · ")}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{[from && `Draw ${from.draw_number}`, f.source === "auto" && "Found by automatic review"].filter(Boolean).join(" · ")}</p>
                       <FollowupNote items={followups.filter((x) => x.flag_id === f.id)} />
                       {openFlag === f.id && (
                         <FlagThread flag={f} canEdit={canEdit} onChanged={load}
@@ -464,7 +464,6 @@ export default function DrawOverview() {
               <Input aria-label="Flag title" placeholder="What's wrong or outstanding?" value={flagForm.title} onChange={(e) => setFlagForm({ ...flagForm, title: e.target.value })} />
               <Textarea aria-label="Flag detail" placeholder="Detail (optional)" value={flagForm.detail} onChange={(e) => setFlagForm({ ...flagForm, detail: e.target.value })} />
               <div className="flex gap-3">
-                <Input aria-label="Owner" placeholder="Owner" value={flagForm.owner} onChange={(e) => setFlagForm({ ...flagForm, owner: e.target.value })} />
                 <Select value={flagForm.severity} onValueChange={(v) => setFlagForm({ ...flagForm, severity: v as Severity })}>
                   <SelectTrigger aria-label="Severity" className="w-[140px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
