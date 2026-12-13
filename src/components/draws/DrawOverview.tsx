@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { format, parseISO } from "date-fns";
-import { Check, ExternalLink, Link2, Mail, Plus, X } from "lucide-react";
+import { Check, ExternalLink, Mail, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -80,7 +80,6 @@ export default function DrawOverview() {
   const [showSettled, setShowSettled] = useState(false);
   const [flagForm, setFlagForm] = useState<{ title: string; detail: string; owner: string; severity: Severity } | null>(null);
   const [newItem, setNewItem] = useState("");
-  const [newVendor, setNewVendor] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<DraftTarget | null>(null);
   const [openFlag, setOpenFlag] = useState<string | null>(null);
@@ -209,11 +208,6 @@ export default function DrawOverview() {
 
   const cycleWaivers = cycle ? waivers.filter((w) => w.draw_cycle_id === cycle.id) : [];
   const progress = waiverProgress(cycleWaivers);
-  const linkWaiver = (w: DrawWaiver) => {
-    const url = window.prompt(`Link to ${w.vendor}'s signed waiver (a Drive link)`, w.document_url ?? "");
-    if (url === null) return;
-    save(db.from("draw_waivers").update({ document_url: url.trim() || null }).eq("id", w.id));
-  };
   const allFlags = selectedProject ? projectFlags(selectedProject.id) : [];
   const shownFlags = allFlags.filter((f) => showResolved || f.status === "open");
   const resolvedCount = allFlags.filter((f) => f.status === "resolved").length;
@@ -226,16 +220,9 @@ export default function DrawOverview() {
   const done = rows.filter((r) => r.done).length;
 
   // Statuses are kept up to date by the waiver scan; this is only for the odd correction, so it reads as plain text until touched.
+  // Statuses are set only by the waiver scan (inboxes and Drive), so they are shown as plain text with no controls.
   const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => (
-    <Select value={w[field]} disabled={!canEdit} onValueChange={(v) => save(db.from("draw_waivers").update({ [field]: v }).eq("id", w.id))}>
-      <SelectTrigger aria-label={`${w.vendor} ${field === "prior_status" ? "prior" : "current"} waiver`}
-        className={cn("h-7 w-auto gap-1 rounded-md border-0 bg-transparent px-2 text-sm shadow-none hover:bg-foreground/[0.05] disabled:opacity-100 [&>svg]:opacity-0 group-hover:[&>svg]:opacity-60", WAIVER_STYLE[w[field]])}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {Object.entries(WAIVER_LABEL).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-      </SelectContent>
-    </Select>
+    <span className={cn("px-2 text-sm", WAIVER_STYLE[w[field]])}>{WAIVER_LABEL[w[field]]}</span>
   );
 
   // Only vendors that still need something are listed; finished and not-applicable ones fold away.
@@ -443,14 +430,6 @@ export default function DrawOverview() {
                                 <Mail className="h-4 w-4" />
                               </Button>
                             )}
-                            {canEdit && (
-                              <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                                <Button variant="ghost" size="icon" className="h-8 w-8" title={w.document_url ? "Change waiver link" : "Link signed waiver"} aria-label={`Link ${w.vendor}'s signed waiver`} onClick={() => linkWaiver(w)}>
-                                  <Link2 className="h-4 w-4" />
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${w.vendor}`} onClick={() => window.confirm(`Remove ${w.vendor} from this draw's waivers?`) && save(db.from("draw_waivers").delete().eq("id", w.id))}><X className="h-4 w-4" /></Button>
-                              </span>
-                            )}
                           </td>
                         </tr>
                       ))}
@@ -465,16 +444,6 @@ export default function DrawOverview() {
                       {showSettled ? "Hide" : "Show"} {settled.length} complete or not applicable
                     </button>
                   </div>
-                )}
-                {canEdit && (
-                  <form className="flex gap-2 border-t p-3" onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!newVendor.trim()) return;
-                    if (await save(db.from("draw_waivers").insert({ draw_cycle_id: cycle.id, vendor: newVendor.trim(), sort_order: cycleWaivers.length }))) setNewVendor("");
-                  }}>
-                    <Input value={newVendor} onChange={(e) => setNewVendor(e.target.value)} placeholder="Add a vendor by hand (usually not needed)" className="h-8 border-0 bg-transparent shadow-none" />
-                    {newVendor.trim() && <Button type="submit" size="sm" variant="outline">Add</Button>}
-                  </form>
                 )}
               </Section>
             </div>
