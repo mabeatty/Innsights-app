@@ -126,26 +126,26 @@ export interface ChecklistContext {
 
 export interface WaiverChecklistRow { label: string; done: boolean; note?: string }
 
-/** One row per vendor whose waiver is missing or has a problem, for this draw's conditional waivers and the last draw's unconditional ones.
- *  When everything owed is in, a single finished row stands in for the group. */
+/** One row for the draw's lien waivers: this draw's conditional waivers and the last draw's unconditional ones together.
+ *  It's done when everything owed is in; until then the note lists each vendor whose waiver is missing or has a problem. */
 export function waiverChecklistRows(ctx: ChecklistContext): WaiverChecklistRow[] {
-  const group = (
-    title: string, field: "current_status" | "prior_status", noteField: "current_note" | "prior_note",
-  ): WaiverChecklistRow[] => {
-    const owed = ctx.waivers.filter((w) => w[field] !== "na");
-    if (!owed.length) return [{ label: title, done: false, note: "No vendors listed yet" }];
-    const open = owed.filter((w) => w[field] !== "received");
-    if (!open.length) return [{ label: title, done: true, note: `All ${owed.length} received` }];
-    return open.map((w) => ({
-      label: `${title}: ${w.vendor}`,
-      done: false,
-      note: w[field] === "issue" ? (w[noteField] ? `Needs correction: ${w[noteField]}` : "Received, needs correction") : "Not received",
-    }));
-  };
-  return [
-    ...group(`Conditional lien waivers, Draw ${ctx.drawNumber}`, "current_status", "current_note"),
-    ...(ctx.drawNumber > 1 ? group(`Unconditional lien waivers, Draw ${ctx.drawNumber - 1}`, "prior_status", "prior_note") : []),
+  const label = ctx.drawNumber > 1 ? `Lien waivers, Draw ${ctx.drawNumber} (conditional) and Draw ${ctx.drawNumber - 1} (unconditional)` : `Lien waivers, Draw ${ctx.drawNumber} (conditional)`;
+  const parts: { kind: string; field: "current_status" | "prior_status"; noteField: "current_note" | "prior_note" }[] = [
+    { kind: "conditional", field: "current_status", noteField: "current_note" },
+    ...(ctx.drawNumber > 1 ? [{ kind: "unconditional", field: "prior_status" as const, noteField: "prior_note" as const }] : []),
   ];
+  let owed = 0;
+  const open: string[] = [];
+  for (const { kind, field, noteField } of parts) {
+    for (const w of ctx.waivers.filter((x) => x[field] !== "na")) {
+      owed++;
+      if (w[field] === "received") continue;
+      open.push(`${w.vendor} (${kind}): ${w[field] === "issue" ? (w[noteField] ? `needs correction, ${w[noteField]}` : "needs correction") : "not received"}`);
+    }
+  }
+  if (!owed) return [{ label, done: false, note: "No vendors listed yet" }];
+  if (!open.length) return [{ label, done: true, note: `All ${owed} received` }];
+  return [{ label, done: false, note: `${owed - open.length} of ${owed} received. Outstanding: ${open.join("; ")}` }];
 }
 
 /** What to show for one saved item: automatic ones are decided by the draw's data, the rest by what was saved. */
