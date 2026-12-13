@@ -68,7 +68,7 @@ describe("pre-submission checklist", () => {
     expect(checklistRow({ label: "Lender forms and inspection report sent", done: true }, ctx)).toMatchObject({ auto: false, done: true });
   });
 
-  it("gives each draw's lien waivers their own item, naming the vendors still outstanding", () => {
+  it("gives each draw's lien waivers their own item, done only when everything owed is in", () => {
     const rows = waiverChecklistRows({ stage: "prepped", drawNumber: 10, waivers: [
       w("A Electric", "received", "received"),
       w("B Plumbing", "missing", "received"),
@@ -76,13 +76,13 @@ describe("pre-submission checklist", () => {
       w("D Unused", "na", "na"),
     ] });
     expect(rows).toEqual([
-      { label: "Draw 9 lien waivers (unconditional)", done: false, note: "2 of 3 received. Outstanding: C Framing: not received" },
-      { label: "Draw 10 lien waivers (conditional)", done: false, note: "1 of 3 received. Outstanding: B Plumbing: not received; C Framing: needs correction, Wrong through date" },
+      { label: "Draw 9 lien waivers (unconditional)", done: false },
+      { label: "Draw 10 lien waivers (conditional)", done: false },
     ]);
   });
 
-  it("marks a draw's waivers done when everything owed is in, and has no earlier draw on draw 1", () => {
+  it("marks a draw's waivers done when all are in, and has no earlier draw on draw 1", () => {
     const rows = waiverChecklistRows({ stage: "prepped", drawNumber: 1, waivers: [w("A", "received", "na")] });
-    expect(rows).toEqual([{ label: "Draw 1 lien waivers (conditional)", done: true, note: "All 1 received" }]);
+    expect(rows).toEqual([{ label: "Draw 1 lien waivers (conditional)", done: true }]);
   });
 });

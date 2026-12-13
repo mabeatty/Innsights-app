@@ -127,21 +127,15 @@ export interface ChecklistContext {
 export interface WaiverChecklistRow { label: string; done: boolean; note?: string }
 
 /** One row per draw whose waivers are collected now: this draw's conditional waivers, and the previous draw's unconditional ones.
- *  Each is done when everything owed for that draw is in; until then its note lists the vendors whose waiver is missing or has a problem. */
+ *  Each is done when everything owed for that draw is in. Which vendors are outstanding is shown in the lien waiver table beside it. */
 export function waiverChecklistRows(ctx: ChecklistContext): WaiverChecklistRow[] {
-  const group = (
-    label: string, field: "current_status" | "prior_status", noteField: "current_note" | "prior_note",
-  ): WaiverChecklistRow => {
+  const group = (label: string, field: "current_status" | "prior_status"): WaiverChecklistRow => {
     const owed = ctx.waivers.filter((w) => w[field] !== "na");
-    if (!owed.length) return { label, done: false, note: "No vendors listed yet" };
-    const open = owed.filter((w) => w[field] !== "received")
-      .map((w) => `${w.vendor}: ${w[field] === "issue" ? (w[noteField] ? `needs correction, ${w[noteField]}` : "needs correction") : "not received"}`);
-    if (!open.length) return { label, done: true, note: `All ${owed.length} received` };
-    return { label, done: false, note: `${owed.length - open.length} of ${owed.length} received. Outstanding: ${open.join("; ")}` };
+    return { label, done: owed.length > 0 && owed.every((w) => w[field] === "received") };
   };
   return [
-    ...(ctx.drawNumber > 1 ? [group(`Draw ${ctx.drawNumber - 1} lien waivers (unconditional)`, "prior_status", "prior_note")] : []),
-    group(`Draw ${ctx.drawNumber} lien waivers (conditional)`, "current_status", "current_note"),
+    ...(ctx.drawNumber > 1 ? [group(`Draw ${ctx.drawNumber - 1} lien waivers (unconditional)`, "prior_status")] : []),
+    group(`Draw ${ctx.drawNumber} lien waivers (conditional)`, "current_status"),
   ];
 }
 
