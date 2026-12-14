@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checklistRow, isRetiredItem, moveToStage, nextMonthEnd, presetChecklist, rollChecklist, rollWaivers, carriedDraw, waiverProgress } from "./drawLogic";
 import { waiverChecklistRows } from "./drawLogic";
+import { olderOwed, type DrawWaiver, type WaiverStatus } from "./drawLogic";
 
 describe("draw tracking", () => {
   it("dates the new stage and drops later ones when moving back", () => {
@@ -116,5 +117,29 @@ describe("pre-submission checklist", () => {
   it("marks a draw's waivers done when all are in, and has no earlier draw on draw 1", () => {
     const rows = waiverChecklistRows({ stage: "amy", drawNumber: 1, waivers: [w("A", "received", "na")] });
     expect(rows).toEqual([{ label: "Draw 1 lien waivers (conditional)", done: true }]);
+  });
+});
+
+describe("olderOwed", () => {
+  const cyc = [{ id: "c9", draw_number: 9 }, { id: "c10", draw_number: 10 }, { id: "c11", draw_number: 11 }];
+  const w = (cycle: string, vendor: string, prior: WaiverStatus, current: WaiverStatus, prior_note: string | null = null) =>
+    ({ id: `${cycle}${vendor}`, draw_cycle_id: cycle, vendor, prior_status: prior, current_status: current, prior_note, current_note: null, amount: null, sort_order: 0, document_url: null, prior_document_url: null, auto_generated: false }) as DrawWaiver;
+  it("lists draws before the previous one that are still owed, even when later lists lost the detail", () => {
+    const rows = [
+      w("c10", "Moment", "issue", "missing", "Draw 9 waiver not signed"),
+      w("c11", "Moment", "missing", "missing", "Draw 9 also still owed · Draw 9 waiver not signed"),
+      w("c10", "Glass", "issue", "na"),
+      w("c11", "Glass", "issue", "na", "Still outstanding from draw 9 · not signed"),
+      w("c10", "Fine", "received", "received"),
+      w("c11", "Fine", "received", "missing"),
+    ];
+    const r = olderOwed(cyc, rows, 11);
+    expect(r.draws).toEqual([9]);
+    expect([...r.byVendor.keys()].sort()).toEqual(["glass", "moment"]);
+    expect(r.byVendor.get("moment")!.get(9)!.status).toBe("issue");
+  });
+  it("forgets a draw once its waiver is in", () => {
+    const rows = [w("c10", "Glass", "issue", "na"), w("c11", "Glass", "received", "na", "Still outstanding from draw 9")];
+    expect(olderOwed(cyc, rows, 11).draws).toEqual([]);
   });
 });

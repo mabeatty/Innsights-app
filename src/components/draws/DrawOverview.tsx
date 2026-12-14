@@ -16,7 +16,7 @@ import DraftEmailDialog, { type DraftTarget } from "./DraftEmailDialog";
 import FlagThread from "./FlagThread";
 import FollowupNote, { type Followup } from "./FollowupNote";
 import {
-  STAGES, bySeverity, nextMonthEnd, presetChecklist, checklistRow, isRetiredItem, waiverChecklistRows, rollWaivers, stageIndex, waiverProgress,
+  STAGES, bySeverity, nextMonthEnd, presetChecklist, checklistRow, isRetiredItem, waiverChecklistRows, rollWaivers, stageIndex, waiverProgress, olderOwed, vendorKey, carriedDraw,
   type ChecklistItem, type DrawCycle, type DrawFlag, type DrawWaiver, type Severity, type WaiverStatus,
 } from "./drawLogic";
 
@@ -208,12 +208,26 @@ export default function DrawOverview() {
 
   // Statuses are kept up to date by the waiver scan; this is only for the odd correction, so it reads as plain text until touched.
   // Statuses are set only by the waiver scan (inboxes and Drive), so they are shown as plain text with no controls.
-  const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => (
-    <span className={cn("px-2 text-sm", WAIVER_STYLE[w[field]])}>{WAIVER_LABEL[w[field]]}</span>
-  );
+  const waiverSelect = (w: DrawWaiver, field: "prior_status" | "current_status") => {
+    // A row carried from an earlier draw shows that draw's waiver in its own column, not under the previous draw.
+    const carried = field === "prior_status" ? carriedDraw(w.prior_note) : null;
+    if (carried != null && cycle && carried < cycle.draw_number - 1) return <span className="px-2 text-sm text-muted-foreground">—</span>;
+    return <span className={cn("px-2 text-sm", WAIVER_STYLE[w[field]])}>{WAIVER_LABEL[w[field]]}</span>;
+  };
 
   // Only vendors that still need something are listed; finished and not-applicable ones fold away.
-  const needsAttention = (w: DrawWaiver) => [w.prior_status, w.current_status].some((v) => v === "missing" || v === "issue");
+  // Draws before the previous one that still have a waiver owed get a column of their own.
+  const older = cycle ? olderOwed(history, waivers, cycle.draw_number) : { draws: [] as number[], byVendor: new Map(), names: new Map() };
+  const owedOlder = (vendor: string) => older.byVendor.has(vendorKey(vendor));
+  const needsAttention = (w: DrawWaiver) => owedOlder(w.vendor) || [w.prior_status, w.current_status].some((v) => v === "missing" || v === "issue");
+  const onList = new Set(cycleWaivers.map((w) => vendorKey(w.vendor)));
+  const goneVendors = [...older.byVendor.keys()].filter((k) => !onList.has(k));
+  const olderCell = (vendor: string, k: number) => {
+    const hit = older.byVendor.get(vendorKey(vendor))?.get(k);
+    return hit
+      ? <span className={cn("px-2 text-sm", WAIVER_STYLE[hit.status as WaiverStatus])} title={hit.note ?? undefined}>{WAIVER_LABEL[hit.status as WaiverStatus]}</span>
+      : <span className="px-2 text-sm text-muted-foreground">—</span>;
+  };
   const attention = cycleWaivers.filter(needsAttention);
   const settled = cycleWaivers.filter((w) => !needsAttention(w));
   const listedWaivers = showSettled ? [...attention, ...settled] : attention;
@@ -389,6 +403,7 @@ export default function DrawOverview() {
                     <thead>
                       <tr className="border-b text-xs text-muted-foreground">
                         <th className="px-4 py-2 text-left text-xs font-medium">Vendor</th>
+                        {older.draws.map((k) => <th key={k} className="px-2 py-2 text-left text-xs font-medium">Draw {k}</th>)}
                         <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number - 1}</th>
                         <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number}</th>
                         <th />
@@ -415,6 +430,7 @@ export default function DrawOverview() {
                             {[w.prior_note, w.current_note].filter(Boolean).slice(0, 1).map((note) => <div key={note} title={note ?? undefined} className="max-w-[28rem] truncate text-xs text-muted-foreground">{note}</div>)}
                             <FollowupNote items={followups.filter((x) => x.draw_cycle_id === w.draw_cycle_id && x.vendor === w.vendor)} />
                           </td>
+                          {older.draws.map((k) => <td key={k} className="px-2 py-2">{olderCell(w.vendor, k)}</td>)}
                           <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
                           <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
                           <td className="whitespace-nowrap px-2 py-2 text-right">
@@ -427,8 +443,20 @@ export default function DrawOverview() {
                           </td>
                         </tr>
                       ))}
+                      {goneVendors.map((key) => (
+                        <tr key={`gone-${key}`} className="border-b last:border-0">
+                          <td className="px-4 py-2">
+                            <div className="text-foreground">{older.names.get(key)}</div>
+                            <div className="text-xs text-muted-foreground">Not on this draw's list, but still owes an earlier draw</div>
+                          </td>
+                          {older.draws.map((k) => <td key={k} className="px-2 py-2">{olderCell(older.names.get(key) ?? key, k)}</td>)}
+                          <td className="px-2 py-2"><span className="px-2 text-sm text-muted-foreground">—</span></td>
+                          <td className="px-2 py-2"><span className="px-2 text-sm text-muted-foreground">—</span></td>
+                          <td />
+                        </tr>
+                      ))}
                       {cycleWaivers.length === 0 && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">No vendors listed yet. They're added as invoices come in.</td></tr>}
-                      {cycleWaivers.length > 0 && attention.length === 0 && !showSettled && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">Nothing outstanding.</td></tr>}
+                      {cycleWaivers.length > 0 && attention.length === 0 && goneVendors.length === 0 && !showSettled && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">Nothing outstanding.</td></tr>}
                     </tbody>
                   </table>
                 </div>

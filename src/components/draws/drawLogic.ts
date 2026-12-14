@@ -199,3 +199,40 @@ export function rollWaivers(rows: DrawWaiver[], fromDraw?: number) {
   }
   return out;
 }
+
+export interface OlderWaiver { status: WaiverStatus; note: string | null }
+export interface OlderOwed {
+  /** Earlier draws that still have something owed, oldest first. */
+  draws: number[];
+  /** vendor (lowercase) -> draw number -> what the history says about that draw's waiver. */
+  byVendor: Map<string, Map<number, OlderWaiver>>;
+  /** Display name for vendors found only in earlier draws. */
+  names: Map<string, string>;
+}
+
+export const vendorKey = (v: string) => v.trim().toLowerCase();
+const owed = (s: WaiverStatus) => s === "missing" || s === "issue";
+
+/** Waivers still owed for draws before the one just before the open draw, read from every draw's list.
+ *  A row's prior slot is the previous draw's waiver unless its note says it is carried from an earlier draw. */
+export function olderOwed(cycles: { id: string; draw_number: number }[], waivers: DrawWaiver[], openDraw: number): OlderOwed {
+  const numberOf = new Map(cycles.map((c) => [c.id, c.draw_number]));
+  const rows = waivers
+    .filter((w) => numberOf.has(w.draw_cycle_id))
+    .sort((a, b) => numberOf.get(a.draw_cycle_id)! - numberOf.get(b.draw_cycle_id)!);
+  const byVendor = new Map<string, Map<number, OlderWaiver>>();
+  const names = new Map<string, string>();
+  for (const w of rows) {
+    const m = numberOf.get(w.draw_cycle_id)!;
+    const k = carriedDraw(w.prior_note) ?? m - 1;
+    if (k < 1 || k > openDraw - 2) continue; // the open draw's own two columns cover the rest
+    const key = vendorKey(w.vendor);
+    if (!byVendor.has(key)) byVendor.set(key, new Map());
+    byVendor.get(key)!.set(k, { status: w.prior_status, note: w.prior_note });
+    names.set(key, w.vendor);
+  }
+  const draws = [...new Set([...byVendor.values()].flatMap((m) => [...m].filter(([, v]) => owed(v.status)).map(([k]) => k)))].sort((a, b) => a - b);
+  // Only vendors that still owe something in an earlier draw are kept.
+  for (const [key, m] of byVendor) if (![...m.values()].some((v) => owed(v.status))) byVendor.delete(key);
+  return { draws, byVendor, names };
+}
