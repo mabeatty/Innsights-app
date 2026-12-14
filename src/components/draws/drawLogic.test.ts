@@ -4,8 +4,8 @@ import { waiverChecklistRows } from "./drawLogic";
 
 describe("draw tracking", () => {
   it("dates the new stage and drops later ones when moving back", () => {
-    const dates = { invoices: "2026-11-16", check: "2026-11-17", bank: "2026-11-20" };
-    expect(moveToStage(dates, "check", "2026-12-01")).toEqual({ invoices: "2026-11-16", check: "2026-11-17" });
+    const dates = { amy: "2026-11-16", approval: "2026-11-17", bank: "2026-11-20" };
+    expect(moveToStage(dates, "approval", "2026-12-01")).toEqual({ amy: "2026-11-16", approval: "2026-11-17" });
     expect(moveToStage(dates, "funded", "2026-12-01")).toEqual({ ...dates, funded: "2026-12-01" });
   });
 
@@ -66,13 +66,13 @@ describe("pre-submission checklist", () => {
     expect(checklistRow({ label: "Sent to bank", done: false }, ctx)).toMatchObject({ auto: true, done: true });
     expect(checklistRow({ label: "Funding confirmed", done: true }, ctx)).toMatchObject({ auto: true, done: false });
     expect(checklistRow({ label: "Lender forms and inspection report sent", done: false }, ctx)).toMatchObject({ done: true });
-    expect(checklistRow({ label: "Lender forms and inspection report sent", done: false }, { ...ctx, stage: "check", lenderSent: true })).toMatchObject({ done: true });
-    expect(checklistRow({ label: "Lender forms and inspection report sent", done: true }, { ...ctx, stage: "check" })).toMatchObject({ done: false });
+    expect(checklistRow({ label: "Lender forms and inspection report sent", done: false }, { ...ctx, stage: "amy", lenderSent: true })).toMatchObject({ done: true });
+    expect(checklistRow({ label: "Lender forms and inspection report sent", done: true }, { ...ctx, stage: "amy" })).toMatchObject({ done: false });
     expect(checklistRow({ label: "Collect a document", done: false }, ctx)).toBeNull();
   });
 
   it("gives each draw's lien waivers their own item, done only when everything owed is in", () => {
-    const rows = waiverChecklistRows({ stage: "invoices", drawNumber: 10, waivers: [
+    const rows = waiverChecklistRows({ stage: "amy", drawNumber: 10, waivers: [
       w("A Electric", "received", "received"),
       w("B Plumbing", "missing", "received"),
       w("C Framing", "issue", "missing", "Wrong through date"),
@@ -85,7 +85,7 @@ describe("pre-submission checklist", () => {
   });
 
   it("marks a draw's waivers done when all are in, and has no earlier draw on draw 1", () => {
-    const rows = waiverChecklistRows({ stage: "invoices", drawNumber: 1, waivers: [w("A", "received", "na")] });
+    const rows = waiverChecklistRows({ stage: "amy", drawNumber: 1, waivers: [w("A", "received", "na")] });
     expect(rows).toEqual([{ label: "Draw 1 lien waivers (conditional)", done: true }]);
   });
 });

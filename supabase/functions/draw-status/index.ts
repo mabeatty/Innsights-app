@@ -1,4 +1,4 @@
-// Works out where each open draw stands (Prepped -> Funded) from the data and the mailboxes. Nobody sets it by hand.
+// Works out where each open draw stands (Amy reviewed -> Funded) from the data and the mailboxes. Nobody sets it by hand.
 // POST {}  with the schedule's x-cron-token: every connected organisation
 // POST {}  signed-in staff: their own organisation
 // A draw only moves forward. Reads mail and Drive data; it never sends or edits anything outside Innsights.
@@ -187,22 +187,6 @@ async function statusOrg(org: string, dry = false) {
       const project = (projs ?? []).find((p: any) => p.id === c.project_id)!;
       const evidence: Evidence = {};
       const proof: Record<string, unknown> = {};
-
-      // Invoices loaded: the draw has cost lines and no invoice from the intake still needs a person.
-      const { data: dh } = await db.from("draw_history").select("id").eq("project_id", c.project_id).eq("draw_number", c.draw_number).maybeSingle();
-      let lines = db.from("budget_transactions").select("id", { count: "exact", head: true }).eq("project_id", c.project_id).eq("exclude_from_draw", false);
-      lines = dh ? lines.eq("draw_id", dh.id) : lines.is("draw_id", null).eq("status", "Approved");
-      const { count: lineCount } = await lines;
-      const { count: stuck } = await db.from("intake_items").select("id", { count: "exact", head: true })
-        .eq("project_id", c.project_id).in("status", ["needs_review", "possible_duplicate", "not_in_drive"]);
-      const invoicesIn = (lineCount ?? 0) > 0 && (stuck ?? 0) === 0;
-      if (invoicesIn) evidence.invoices = chicagoDay(Date.now());
-
-      // Check passed: the draw workbook has been reviewed and no blocker is open.
-      const { data: review } = await db.from("draw_reviews").select("reviewed_at").eq("draw_cycle_id", c.id).maybeSingle();
-      const { count: blockers } = await db.from("draw_flags").select("id", { count: "exact", head: true })
-        .eq("draw_cycle_id", c.id).eq("status", "open").eq("severity", "blocker");
-      if (invoicesIn && review && (blockers ?? 0) === 0) evidence.check = chicagoDay(new Date(review.reviewed_at).getTime());
 
       // Mail: Amy, the approval, the lender.
       const { data: contacts } = await db.from("draw_contacts").select("email, role").eq("project_id", c.project_id);

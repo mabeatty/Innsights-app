@@ -18,21 +18,21 @@ describe("draw status rules", () => {
   });
 
   it("moves forward to the latest shown stage and fills earlier dates from it", () => {
-    const r = resolveStage({ stage: "invoices", dates: { invoices: "2026-11-17" } }, { bank: "2026-12-12", amy: "2026-12-10" });
+    const r = resolveStage({ stage: "amy", dates: { amy: "2026-11-17" } }, { bank: "2026-12-12", approval: "2026-12-11" });
     expect(r.stage).toBe("bank");
-    expect(r.dates).toEqual({ invoices: "2026-11-17", check: "2026-12-10", amy: "2026-12-10", approval: "2026-12-12", bank: "2026-12-12" });
+    expect(r.dates).toEqual({ amy: "2026-11-17", approval: "2026-12-11", bank: "2026-12-12" });
     expect(r.changed).toBe(true);
   });
 
   it("never moves a draw backward and reports no change when nothing is new", () => {
-    const cur = { stage: "bank" as const, dates: { invoices: "a", check: "a", amy: "a", approval: "a", bank: "a" } };
-    const r = resolveStage(cur, { invoices: "2026-12-12" });
+    const cur = { stage: "bank" as const, dates: { amy: "a", approval: "a", bank: "a" } };
+    const r = resolveStage(cur, { amy: "2026-12-12" });
     expect(r.stage).toBe("bank");
     expect(r.changed).toBe(false);
   });
 
   it("takes the date of mail-proven stages from the mail, even over a date saved before", () => {
-    const cur = { stage: "bank" as const, dates: { invoices: "2026-11-16", amy: "2026-11-16", approval: "2026-11-17", bank: "2026-11-17" } };
+    const cur = { stage: "bank" as const, dates: { amy: "2026-11-16", approval: "2026-11-17", bank: "2026-11-17" } };
     const r = resolveStage(cur, { bank: "2026-12-03" }, ["amy", "approval", "bank", "funded"]);
     expect(r.dates.bank).toBe("2026-12-03");
     expect(r.dates.amy).toBe("2026-11-16");

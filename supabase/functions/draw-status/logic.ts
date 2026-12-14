@@ -1,6 +1,6 @@
 // Pure rules for working out where a draw stands. No imports, so the app's tests can run it too.
 
-export const STAGE_KEYS = ["invoices", "check", "amy", "approval", "bank", "funded"] as const;
+export const STAGE_KEYS = ["amy", "approval", "bank", "funded"] as const;
 export type StageKey = (typeof STAGE_KEYS)[number];
 export type Evidence = Partial<Record<StageKey, string>>; // stage -> yyyy-mm-dd it was shown to be true
 
