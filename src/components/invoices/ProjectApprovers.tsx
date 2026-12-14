@@ -16,15 +16,16 @@ interface Props {
 }
 
 /**
- * "Invoice Approvers" section for Project Info. Two dropdowns (Project Manager,
- * Project Lead), each listing org members, saved to project_approvers. These
- * are the only two approvers in the chain — a transaction/invoice needs both
- * to sign off before it becomes a formal AIA transaction.
+ * "Invoice Approvers" section for Project Info. Three dropdowns (Project Coordinator,
+ * Project Manager, Project Lead), each listing org members, saved to project_approvers.
+ * The Coordinator step is optional and only applies once someone is assigned; the
+ * Manager and Lead steps are always required before an invoice becomes a formal AIA transaction.
  */
 export function ProjectApprovers({ projectId }: Props) {
   const { accessLevel } = useAuth();
   const { members } = useTeamMembers();
   const [assignments, setAssignments] = useState<Record<ApproverRole, string>>({
+    project_coordinator: "",
     project_manager: "",
     project_lead: "",
   });
@@ -40,9 +41,9 @@ export function ProjectApprovers({ projectId }: Props) {
         .select("role, approver_id")
         .eq("project_id", projectId);
 
-      const next: Record<ApproverRole, string> = { project_manager: "", project_lead: "" };
+      const next: Record<ApproverRole, string> = { project_coordinator: "", project_manager: "", project_lead: "" };
       (rows ?? []).forEach((r) => {
-        if (r.role === "project_manager" || r.role === "project_lead") {
+        if (r.role === "project_coordinator" || r.role === "project_manager" || r.role === "project_lead") {
           next[r.role as ApproverRole] = r.approver_id ?? "";
         }
       });

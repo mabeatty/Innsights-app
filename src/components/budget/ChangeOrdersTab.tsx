@@ -16,6 +16,7 @@ import { Plus, Pencil, Trash2, ExternalLink, Link } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { BudgetRow, ALL_DIVISIONS, fmt, Contract } from "./types";
 import { changeOrderBudgetUpdates } from "./g702";
 
@@ -45,6 +46,7 @@ interface Props {
 }
 
 export default function ChangeOrdersTab({ projectId, budgetRows, onBudgetReload }: Props) {
+  const { user, accessLevel } = useAuth();
   const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
@@ -204,6 +206,21 @@ export default function ChangeOrdersTab({ projectId, budgetRows, onBudgetReload 
   const handleSave = async () => {
     if (!formDescription) { toast.error("Please enter a description."); return; }
     if (!formDivision) { toast.error("Please select a division."); return; }
+
+    // The Project Lead approves every change order that touches dollars or time (an org admin can act for them).
+    const oldStatus = editingId ? changeOrders.find(co => co.id === editingId)?.status : null;
+    const hasTimeImpact = scheduleImpacts.some(i => Number(i.days) !== 0);
+    if (formStatus === "Approved" && oldStatus !== "Approved" && (Number(formAmount) !== 0 || hasTimeImpact)) {
+      const { data: lead } = await supabase
+        .from("project_approvers").select("approver_id").eq("project_id", projectId).eq("role", "project_lead").maybeSingle();
+      const isLead = !!lead?.approver_id && lead.approver_id === user?.id;
+      if (!isLead && accessLevel !== "admin") {
+        toast.error(lead?.approver_id
+          ? "Only the Project Lead can approve a change order that changes cost or schedule."
+          : "Assign a Project Lead in Project Info before approving a change order that changes cost or schedule.");
+        return;
+      }
+    }
     setSaving(true);
 
     try {

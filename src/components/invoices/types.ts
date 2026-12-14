@@ -34,11 +34,14 @@ export const APPROVER_EMAIL = "marc.alex.beatty@gmail.com";
 export const COST_TYPES = ["Hard Cost", "Soft Cost", "FF&E", "OS&E", "Other"] as const;
 
 // The two approval-chain roles, in display order.
-export type ApproverRole = "project_manager" | "project_lead";
+export type ApproverRole = "project_coordinator" | "project_manager" | "project_lead";
 export const APPROVER_ROLES: { key: ApproverRole; label: string }[] = [
+  { key: "project_coordinator", label: "Project Coordinator" },
   { key: "project_manager", label: "Project Manager" },
   { key: "project_lead", label: "Project Lead" },
 ];
+/** Steps that only exist on a project once someone is assigned to them (the others are always required). */
+export const OPTIONAL_APPROVER_ROLES: ApproverRole[] = ["project_coordinator"];
 
 export type ApprovalDecision = "Pending" | "Approved" | "Rejected";
 

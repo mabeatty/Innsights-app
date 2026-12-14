@@ -12,7 +12,7 @@ import { Sparkles, Upload, Loader2, Plus, Trash2, AlertTriangle } from "lucide-r
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { APPROVER_ROLES } from "./types";
+import { APPROVER_ROLES, OPTIONAL_APPROVER_ROLES } from "./types";
 import { ALL_DIVISIONS, TRANSACTION_TYPES, fmtDecimal } from "../budget/types";
 import { createNotifications } from "@/lib/notify";
 import type { AIADetailRow } from "./aiaExcel";
@@ -443,7 +443,7 @@ export default function UploadInvoiceModal({ open, onOpenChange, defaultProjectI
 
       // 2. Approval chain (one row per role)
       const { error: apprErr } = await supabase.from("invoice_approvals").insert(
-        APPROVER_ROLES.map((r) => ({
+        APPROVER_ROLES.filter((r) => !OPTIONAL_APPROVER_ROLES.includes(r.key) || approverMap[r.key]).map((r) => ({
           invoice_id: inv!.id, approver_role: r.key, approver_id: approverMap[r.key] ?? null, status: "Pending",
         })),
       );

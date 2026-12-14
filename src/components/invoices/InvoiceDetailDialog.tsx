@@ -15,7 +15,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { createNotifications } from "@/lib/notify";
 import {
-  Invoice, InvoiceApproval, InvoiceLineItem, ApproverRole, APPROVER_ROLES,
+  Invoice, InvoiceApproval, InvoiceLineItem, ApproverRole, APPROVER_ROLES, OPTIONAL_APPROVER_ROLES,
   statusBadgeClasses, formatCurrency, COST_TYPES,
 } from "./types";
 import { naturalDivisionSort } from "@/components/budget/types";
@@ -673,7 +673,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
               {/* Approval panel */}
               <div className="space-y-3">
                 <div className="text-sm font-medium">Approval chain</div>
-                {approvals.length > 0 && APPROVER_ROLES.map((role) => {
+                {approvals.length > 0 && APPROVER_ROLES.filter((role) => !OPTIONAL_APPROVER_ROLES.includes(role.key) || approvalFor(role.key)).map((role) => {
                   const a = approvalFor(role.key);
                   const status = a?.status ?? "Pending";
                   const Icon = status === "Approved" ? CheckCircle2 : status === "Rejected" ? XCircle : Clock;
