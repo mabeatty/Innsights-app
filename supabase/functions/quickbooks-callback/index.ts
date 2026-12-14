@@ -37,7 +37,7 @@ serve(async (req) => {
       });
     }
 
-    const { code, realm_id } = await req.json();
+    const { code, realm_id, project_id } = await req.json();
     if (!code || !realm_id) {
       return new Response(JSON.stringify({ error: "Missing code or realm_id" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -109,31 +109,44 @@ serve(async (req) => {
 
     const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000).toISOString();
 
-    // Upsert connection (one per org)
-    const { data: existing } = await adminClient
-      .from("quickbooks_connections")
-      .select("id")
-      .eq("org_id", orgMember.organization_id)
-      .limit(1);
+    const orgId = orgMember.organization_id;
+    const tokens = {
+      access_token: tokenData.access_token,
+      refresh_token: tokenData.refresh_token,
+      token_expires_at: expiresAt,
+      company_name: companyName,
+      updated_at: new Date().toISOString(),
+    };
 
-    if (existing && existing.length > 0) {
-      await adminClient.from("quickbooks_connections").update({
-        realm_id,
-        access_token: tokenData.access_token,
-        refresh_token: tokenData.refresh_token,
-        token_expires_at: expiresAt,
-        company_name: companyName,
-        updated_at: new Date().toISOString(),
-      }).eq("id", existing[0].id);
+    if (project_id) {
+      // One QuickBooks company per project entity.
+      const { data: proj } = await adminClient.from("projects").select("id").eq("id", project_id).eq("organization_id", orgId).maybeSingle();
+      if (!proj) {
+        return new Response(JSON.stringify({ error: "Project not found" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: sameRealm } = await adminClient.from("quickbooks_connections").select("id, project_id").eq("org_id", orgId).eq("realm_id", realm_id).maybeSingle();
+      if (sameRealm && sameRealm.project_id !== project_id) {
+        return new Response(JSON.stringify({ error: "That QuickBooks company is already connected to another entity." }), {
+          status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: forProject } = await adminClient.from("quickbooks_connections").select("id").eq("project_id", project_id).maybeSingle();
+      if (forProject) {
+        await adminClient.from("quickbooks_connections").update({ realm_id, ...tokens }).eq("id", forProject.id);
+      } else {
+        await adminClient.from("quickbooks_connections").insert({ org_id: orgId, project_id, realm_id, ...tokens });
+      }
     } else {
-      await adminClient.from("quickbooks_connections").insert({
-        org_id: orgMember.organization_id,
-        realm_id,
-        access_token: tokenData.access_token,
-        refresh_token: tokenData.refresh_token,
-        token_expires_at: expiresAt,
-        company_name: companyName,
-      });
+      // The organization's own connection (one per org).
+      const { data: existing } = await adminClient
+        .from("quickbooks_connections").select("id").eq("org_id", orgId).is("project_id", null).limit(1);
+      if (existing && existing.length > 0) {
+        await adminClient.from("quickbooks_connections").update({ realm_id, ...tokens }).eq("id", existing[0].id);
+      } else {
+        await adminClient.from("quickbooks_connections").insert({ org_id: orgId, realm_id, ...tokens });
+      }
     }
 
     return new Response(JSON.stringify({ success: true, company_name: companyName }), {

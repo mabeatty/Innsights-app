@@ -38,7 +38,10 @@ serve(async (req) => {
 
     const redirectUri = "https://mabeatty-innsights.vercel.app/quickbooks-callback";
     const scopes = "com.intuit.quickbooks.accounting";
-    const state = crypto.randomUUID();
+    // A project connection carries its project id in the state, so the callback knows which entity this company is.
+    const body = await req.json().catch(() => ({}));
+    const projectId = typeof body?.project_id === "string" && /^[0-9a-f-]{36}$/i.test(body.project_id) ? body.project_id : null;
+    const state = projectId ? `${projectId}.${crypto.randomUUID()}` : crypto.randomUUID();
 
     const authUrl = `https://appcenter.intuit.com/connect/oauth2?` +
       `client_id=${encodeURIComponent(clientId)}` +

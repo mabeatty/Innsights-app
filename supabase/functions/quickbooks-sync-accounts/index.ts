@@ -93,6 +93,7 @@ serve(async (req) => {
       .from("quickbooks_connections")
       .select("*")
       .eq("org_id", orgMember.organization_id)
+      .is("project_id", null)
       .limit(1)
       .single();
 

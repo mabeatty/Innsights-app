@@ -203,6 +203,7 @@ export default function CurrentReport({ refreshKey }: CurrentReportProps = {}) {
         .from("quickbooks_connections")
         .select("id")
         .eq("org_id", organizationId)
+        .is("project_id", null)
         .limit(1);
       if (qbConn && qbConn.length > 0) {
         const { data: pushResult, error: pushErr } = await supabase.functions.invoke("quickbooks-push-expense", {

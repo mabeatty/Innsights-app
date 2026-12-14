@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
       .from("quickbooks_connections")
       .select("*")
       .eq("org_id", org_id)
+      .is("project_id", null)
       .limit(1)
       .single();
     if (!connection) return json({ error: "QuickBooks not connected for this org." }, 400);

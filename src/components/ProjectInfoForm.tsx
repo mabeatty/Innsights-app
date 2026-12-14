@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { PROJECT_STATUSES } from "@/lib/projectStatus";
+import ProjectQuickBooks from "@/components/ProjectQuickBooks";
 import { ProjectApprovers } from "@/components/invoices/ProjectApprovers";
 
 const US_STATES = [
@@ -254,6 +255,9 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
         <Field label="ClickUp List ID" value={info.clickup_list_id} onChange={v => update("clickup_list_id", v)} placeholder="e.g. 901234567890" />
         <ProjectAccountField projectId={projectId} />
       </section>
+
+      {/* QuickBooks company for this project's entity */}
+      <ProjectQuickBooks projectId={projectId} />
 
       {/* Invoice Approvers */}
       <ProjectApprovers projectId={projectId} />

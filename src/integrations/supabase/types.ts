@@ -532,9 +532,9 @@ export type Database = {
         Relationships: [{ foreignKeyName: "public_area_types_brand_id_fkey"; columns: ["brand_id"]; isOneToOne: false; referencedRelation: "brands"; referencedColumns: ["id"] }]
       }
       quickbooks_connections: {
-        Row: { access_token: string; company_name: string | null; created_at: string; id: string; org_id: string; realm_id: string; refresh_token: string; token_expires_at: string; updated_at: string }
-        Insert: { access_token: string; company_name?: string | null; created_at?: string; id?: string; org_id: string; realm_id: string; refresh_token: string; token_expires_at?: string; updated_at?: string }
-        Update: { access_token?: string; company_name?: string | null; created_at?: string; id?: string; org_id?: string; realm_id?: string; refresh_token?: string; token_expires_at?: string; updated_at?: string }
+        Row: { access_token: string; company_name: string | null; created_at: string; id: string; org_id: string; project_id: string | null; realm_id: string; refresh_token: string; token_expires_at: string; updated_at: string }
+        Insert: { access_token: string; company_name?: string | null; created_at?: string; id?: string; org_id: string; project_id?: string | null; realm_id: string; refresh_token: string; token_expires_at?: string; updated_at?: string }
+        Update: { access_token?: string; company_name?: string | null; created_at?: string; id?: string; org_id?: string; project_id?: string | null; realm_id?: string; refresh_token?: string; token_expires_at?: string; updated_at?: string }
         Relationships: [{ foreignKeyName: "quickbooks_connections_org_id_fkey"; columns: ["org_id"]; isOneToOne: false; referencedRelation: "organizations"; referencedColumns: ["id"] }]
       }
       report_content_config: {

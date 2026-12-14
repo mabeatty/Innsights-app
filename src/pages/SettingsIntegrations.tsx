@@ -40,6 +40,7 @@ export default function SettingsIntegrations() {
       .from("quickbooks_connections")
       .select("id, company_name, updated_at")
       .eq("org_id", organizationId)
+      .is("project_id", null)
       .limit(1);
     setQbConnection(data?.[0] || null);
   }, [organizationId]);
