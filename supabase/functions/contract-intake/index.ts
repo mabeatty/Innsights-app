@@ -108,6 +108,8 @@ interface Read {
   bid_item: string | null; new_bid_item: { segment: string; item_name: string } | null; legible: boolean;
 }
 
+let lastReadFailure = "";
+
 /** Returns null when the file itself can't be read; throws on a temporary API failure. */
 async function readDoc(pdf: string, ctx: { projects: string; bidItems: string }): Promise<Read | null> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -135,14 +137,17 @@ Projects:\n${ctx.projects}\nBid items by project number:\n${ctx.bidItems}`,
       ] }],
     }),
   });
-  if (res.status === 400 || res.status === 413) return null;
+  if (res.status === 400 || res.status === 413) { lastReadFailure = `rejected ${res.status}: ${(await res.text()).slice(0, 120)}`; return null; }
   if (!res.ok) throw new Error(`Document reader unavailable (${res.status})`);
   const body = await res.json();
   const text = (body.content ?? []).map((c: any) => c.text ?? "").join("");
   try {
     const x = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-    return x && typeof x === "object" && x.kind ? (x as Read) : null;
+    if (x && typeof x === "object" && x.kind) return x as Read;
+    lastReadFailure = "reply had no kind";
+    return null;
   } catch {
+    lastReadFailure = `reply not JSON: ${text.slice(0, 80)}`;
     return null;
   }
 }
@@ -220,9 +225,10 @@ async function run(org: string, opts: { dry: boolean }) {
   const ingest = async (base: { external_id: string; file_name: string; link: string | null; mailbox: string | null; via: "email" | "drive"; project_id: string | null },
     bytes: Uint8Array, hash: string, mail?: { access: string }) => {
     const b64 = toBase64(bytes);
-    const x = await readDoc(b64, { projects: projectList, bidItems: bidItemText });
+    let x = await readDoc(b64, { projects: projectList, bidItems: bidItemText });
+    if (!x) { await new Promise((r) => setTimeout(r, 1500)); x = await readDoc(b64, { projects: projectList, bidItems: bidItemText }); }
     if (!x || x.kind === "other") {
-      const note = x ? "Not a contract, PO, change order or proposal" : "Couldn't be read (it may be too long)";
+      const note = x ? "Not a contract, PO, change order or proposal" : `Couldn't be read (${lastReadFailure || "unknown"})`;
       await store({ ...base, sha256: hash, status: x ? "filed" : "unreadable", note, kind: x ? "other" : null });
       report.push({ file: base.file_name, status: x ? "filed" : "unreadable", note });
       return;
@@ -442,7 +448,9 @@ async function run(org: string, opts: { dry: boolean }) {
       const { rows } = await loadContracts(doc.project_id);
       const parent = parentContract(rows, { vendor: x.vendor, reference: x.reference });
       const { data: existing } = await db.from("change_orders").select("co_number, amount, document_url").eq("project_id", doc.project_id);
+      const nameNo = /change[\s_-]*order\s*(\d+)/i.exec(doc.file_name)?.[1];
       const dup = (existing ?? []).find((c: any) =>
+        (nameNo != null && Number(c.co_number) === Number(nameNo)) ||
         Math.abs(Number(c.amount) - amount) <= 1 && ((x.co_number != null && c.co_number === x.co_number) || (c.document_url && c.document_url === doc.link)));
       if (dup) return out("filed", `Already on the Change Orders tab as CO ${dup.co_number}`);
       if (opts.dry) return out("applied", `Would add a change order for ${amount}`);
