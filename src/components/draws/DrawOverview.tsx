@@ -169,7 +169,7 @@ export default function DrawOverview() {
     }).select("id").single();
     if (error) toast.error("Could not start the next draw.");
     else {
-      const rows = rollWaivers(waivers.filter((w) => w.draw_cycle_id === last.id))
+      const rows = rollWaivers(waivers.filter((w) => w.draw_cycle_id === last.id), last.draw_number)
         .map((w) => ({ ...w, draw_cycle_id: data.id }));
       if (rows.length) await save(db.from("draw_waivers").insert(rows));
       setCycleId(data.id);

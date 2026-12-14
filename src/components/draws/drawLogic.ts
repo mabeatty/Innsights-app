@@ -162,17 +162,40 @@ export function rollChecklist(items: ChecklistItem[], from: number): ChecklistIt
   }));
 }
 
-/** Vendors carried to the next draw: this draw's waiver becomes the prior one. */
-export function rollWaivers(rows: DrawWaiver[]) {
-  return rows
-    .filter((w) => w.current_status !== "na")
-    .map((w, i) => ({
-      vendor: w.vendor,
-      amount: null,
-      prior_status: w.current_status,
-      current_status: "missing" as WaiverStatus,
-      prior_note: w.current_note,
-      current_note: null,
-      sort_order: i,
-    }));
+const OUTSTANDING = new Set<WaiverStatus>(["missing", "issue"]);
+/** Written on a carried row so the waiver scan can tell which draw's waiver is still owed. */
+export const CARRIED_NOTE = /^Still outstanding from draw (\d+)/;
+export const carriedDraw = (note: string | null | undefined) => {
+  const m = CARRIED_NOTE.exec(note ?? "");
+  return m ? Number(m[1]) : null;
+};
+
+/** Vendors carried to the next draw: this draw's waiver becomes the prior one.
+ *  Anything still owed is never dropped or overwritten. A vendor with nothing billed this draw stays if an earlier waiver is
+ *  still outstanding, and a waiver that was outstanding from before stays outstanding even when this draw's is in. */
+export function rollWaivers(rows: DrawWaiver[], fromDraw?: number) {
+  const out: {
+    vendor: string; amount: null; prior_status: WaiverStatus; current_status: WaiverStatus;
+    prior_note: string | null; current_note: null; sort_order: number;
+  }[] = [];
+  for (const w of rows) {
+    const owedNow = OUTSTANDING.has(w.current_status);
+    const owedBefore = OUTSTANDING.has(w.prior_status);
+    if (w.current_status === "na" && !owedBefore) continue;
+
+    let prior_status: WaiverStatus = w.current_status;
+    let prior_note: string | null = w.current_note;
+    if (owedBefore && !owedNow) {
+      // The earlier draw's waiver is still not in, even though this draw's is: keep it open, and say which draw it is for.
+      const from = carriedDraw(w.prior_note) ?? (fromDraw != null ? fromDraw - 1 : null);
+      prior_status = w.prior_status;
+      prior_note = CARRIED_NOTE.test(w.prior_note ?? "")
+        ? w.prior_note
+        : [from != null ? `Still outstanding from draw ${from}` : "Still outstanding from an earlier draw", w.prior_note].filter(Boolean).join(" · ");
+    } else if (owedBefore && owedNow && fromDraw != null) {
+      prior_note = [w.current_note, `Draw ${fromDraw - 1} also still owed`].filter(Boolean).join(" · ");
+    }
+    out.push({ vendor: w.vendor, amount: null, prior_status, current_status: "missing", prior_note, current_note: null, sort_order: out.length });
+  }
+  return out;
 }

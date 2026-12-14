@@ -6,6 +6,7 @@
 // The hourly schedule calls "scan" with an x-cron-token header.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { LIGHT_MODEL, STANDARD_MODEL, aiFetch } from "./ai.ts";
+import { findCarried } from "./carry.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -301,6 +302,22 @@ async function place(doc: Doc, ctx: { cycles: Cycle[]; periods: Period[]; tokens
   const result = (status: Placement["status"], note: string | null, extra: Partial<Placement> = {}): Placement =>
     ({ status, note, slot, row_id: null, checks, patch: null, cycle_id: target?.id ?? null, ...extra });
 
+  // A waiver for a draw that is already behind us can still clear a row carried forward onto the open draw.
+  const behind = target ? target.stage === "funded" : targetNumber <= latestCycle;
+  if (behind) {
+    const open = [...cycles].filter((c) => c.stage !== "funded").sort((a, b) => b.draw_number - a.draw_number)[0] ?? null;
+    const carried = open ? findCarried(await ctx.rowsOf(open), covers, (v) => sameName(nameKey(v), claimant)) : null;
+    if (open && carried) {
+      const bad = checks.filter((c) => !c.ok);
+      const note = bad.length
+        ? `Still outstanding from draw ${covers} · Auto: ${bad.map((c) => c.detail ?? c.name).join("; ")}`.slice(0, 400)
+        : null;
+      return result("applied", bad.length ? `${bad.length} to look at` : `Clears the draw ${covers} waiver carried onto draw ${open.draw_number}`, {
+        slot: "prior", row_id: carried.id, cycle_id: open.id,
+        patch: { prior_status: bad.length ? "issue" : "received", prior_note: note, prior_document_url: doc.link },
+      });
+    }
+  }
   if (!target) {
     return targetNumber > latestCycle
       ? result("pending_draw", `Draw ${targetNumber} hasn't been started`)

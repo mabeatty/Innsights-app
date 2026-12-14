@@ -52,7 +52,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
   const { approvedRows: apRows, refetch: refetchAPAging } = useAPAging(projectId);
   const [apExpanded, setApExpanded] = useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
-  const { data: summary } = useProjectSummary(projectId);
+  const { data: summary, reload } = useProjectSummary(projectId);
   const [emailTarget, setEmailTarget] = useState<DraftTarget | null>(null);
   const missing = useMemo(
     () => (summary.draw
@@ -312,7 +312,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.5fr_1fr]">
         <ItemsCard items={todo} />
-        <ScheduleCard timeline={timeline} />
+        <ScheduleCard timeline={timeline} signals={summary.signals} taskNames={Object.fromEntries(summary.tasks.map((t) => [t.id, t.task_name]))} onChanged={reload} />
         <ActivityCard events={summary.activity} />
       </div>
 

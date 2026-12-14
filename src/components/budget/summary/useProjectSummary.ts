@@ -7,17 +7,23 @@ const db = supabase as any;
 
 export interface SummaryData {
   draw: DrawCycle | null;
-  waivers: { id: string; vendor: string; current_status: string }[];
+  waivers: { id: string; vendor: string; current_status: string; prior_status: string }[];
   flags: { id: string; title: string; severity: string; status: string; created_at: string }[];
   pendingInvoices: { id: string; status: string; amount: number | null; budget_line_item: string | null }[];
   changeOrders: { status: string; co_number: string | number | null }[];
   tasks: CpTask[];
   opening: string | null;
   activity: ActivityEvent[];
+  signals: ScheduleSignal[];
+}
+
+export interface ScheduleSignal {
+  id: string; summary: string; item_name: string | null; task_id: string | null; delay_days: number | null;
+  new_date: string | null; email_link: string | null; email_at: string | null; confidence: string;
 }
 
 const EMPTY: SummaryData = {
-  draw: null, waivers: [], flags: [], pendingInvoices: [], changeOrders: [], tasks: [], opening: null, activity: [],
+  draw: null, waivers: [], flags: [], pendingInvoices: [], changeOrders: [], tasks: [], opening: null, activity: [], signals: [],
 };
 
 /** A failed lookup leaves its panel empty instead of breaking the whole page. */
@@ -42,18 +48,19 @@ export function useProjectSummary(projectId: string) {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [drawRows, pendingInvoices, changeOrders, tasks, info] = await Promise.all([
+    const [drawRows, pendingInvoices, changeOrders, tasks, info, signals] = await Promise.all([
       rows<DrawCycle>(db.from("draw_cycles").select("*").eq("project_id", projectId).order("draw_number", { ascending: false }).limit(1)),
       rows(db.from("invoices").select("id, status, amount, budget_line_item").eq("project_id", projectId).in("status", ["In Approval", "Pending — Needs Review"])),
       rows(db.from("change_orders").select("status, co_number, description, created_at").eq("project_id", projectId)),
       rows<CpTask>(db.from("critical_path_tasks").select("id, task_name, start_date, end_date, is_critical, status").eq("project_id", projectId)),
       rows(db.from("project_info").select("target_opening_date").eq("project_id", projectId).limit(1)),
+      rows<ScheduleSignal>(db.from("schedule_signals").select("id, summary, item_name, task_id, delay_days, new_date, email_link, email_at, confidence").eq("project_id", projectId).eq("status", "open").order("email_at", { ascending: false }).limit(20)),
     ]);
     const draw = drawRows[0] ?? null;
 
     const [waivers, flags] = draw
       ? await Promise.all([
-          rows(db.from("draw_waivers").select("id, vendor, current_status").eq("draw_cycle_id", draw.id)),
+          rows(db.from("draw_waivers").select("id, vendor, current_status, prior_status").eq("draw_cycle_id", draw.id)),
           rows(db.from("draw_flags").select("id, title, severity, status, created_at").eq("draw_cycle_id", draw.id).eq("status", "open")),
         ])
       : [[], []];
@@ -91,7 +98,7 @@ export function useProjectSummary(projectId: string) {
       draw: draw ? { ...draw, checklist: (draw.checklist ?? []) as ChecklistItem[] } : null,
       waivers, flags, pendingInvoices, changeOrders, tasks,
       opening: (info[0] as any)?.target_opening_date ?? null,
-      activity,
+      activity, signals,
     });
     setLoading(false);
   }, [projectId]);

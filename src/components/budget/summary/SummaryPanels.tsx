@@ -6,6 +6,9 @@ import { STAGES, stageIndex } from "@/components/draws/drawLogic";
 import type { DraftTarget } from "@/components/draws/DraftEmailDialog";
 import { dayLabel, type ActivityEvent, type MissingItem, type Timeline, type TodoItem } from "./summaryLogic";
 import { fmtDecimal } from "../types";
+import type { ScheduleSignal } from "./useProjectSummary";
+import { supabase } from "@/integrations/supabase/client";
+import { useState } from "react";
 
 const dot = (severity: string) =>
   severity === "blocker" ? "bg-destructive" : severity === "warning" ? "bg-amber-500" : "bg-muted-foreground/50";
@@ -108,12 +111,40 @@ export function ItemsCard({ items }: { items: TodoItem[] }) {
 
 // ---------- Schedule ----------
 
-export function ScheduleCard({ timeline }: { timeline: Timeline | null }) {
+export function ScheduleCard({ timeline, signals = [], taskNames = {}, onChanged }: {
+  timeline: Timeline | null; signals?: ScheduleSignal[]; taskNames?: Record<string, string>; onChanged?: () => void;
+}) {
   const [, setParams] = useSearchParams();
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const shown = signals.filter((s) => !hidden.has(s.id));
+  const dismiss = async (id: string) => {
+    setHidden((h) => new Set(h).add(id));
+    const { error } = await (supabase as any).from("schedule_signals").update({ status: "dismissed", dismissed_at: new Date().toISOString() }).eq("id", id);
+    if (error) setHidden((h) => { const n = new Set(h); n.delete(id); return n; });
+    else onChanged?.();
+  };
   return (
     <Card>
       <CardContent className="pt-5">
         <Title aside={timeline ? `${timeline.startLabel} to ${timeline.endLabel}` : undefined}>Schedule</Title>
+        {shown.length > 0 && (
+          <div className="mb-3 space-y-2" data-testid="schedule-signals">
+            {shown.map((s) => (
+              <div key={s.id} className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+                <div className="font-medium">
+                  {s.item_name ?? "Possible delay"}
+                  {s.delay_days ? `, about ${s.delay_days >= 14 ? `${Math.round(s.delay_days / 7)} weeks` : `${s.delay_days} days`} late` : ""}
+                </div>
+                <div className="text-muted-foreground">{s.summary}</div>
+                {s.task_id && taskNames[s.task_id] && <div className="text-muted-foreground">Affects: {taskNames[s.task_id]}</div>}
+                <div className="mt-1 flex gap-3">
+                  {s.email_link && <a className="text-primary hover:underline" href={s.email_link} target="_blank" rel="noreferrer">View email</a>}
+                  <button className="text-muted-foreground hover:underline" onClick={() => void dismiss(s.id)}>Dismiss</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {!timeline ? (
           <p className="text-sm text-muted-foreground">
             No schedule loaded.{" "}

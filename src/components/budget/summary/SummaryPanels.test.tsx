@@ -1,3 +1,4 @@
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({ update: () => ({ eq: async () => ({ error: null }) }) }) } }));
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -48,5 +49,22 @@ describe("Summary panels", () => {
 
     wrap(<ActivityCard events={[{ key: "1", at: "2026-12-13T10:00:00", text: "Contract added: HVAC" }]} />);
     expect(screen.getByText("Contract added: HVAC")).toBeTruthy();
+  });
+});
+
+describe("ScheduleCard delay signals", () => {
+  it("shows a delay with its email link and the task it affects", () => {
+    render(
+      <MemoryRouter>
+        <ScheduleCard
+          timeline={null}
+          taskNames={{ t1: "Energize switchgear" }}
+          signals={[{ id: "s1", summary: "Switchgear delivery slips four weeks.", item_name: "Switchgear", task_id: "t1", delay_days: 28, new_date: null, email_link: "https://mail.google.com/x", email_at: null, confidence: "high" }]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Switchgear, about 4 weeks late/)).toBeTruthy();
+    expect(screen.getByText(/Affects: Energize switchgear/)).toBeTruthy();
+    expect(screen.getByText("View email").getAttribute("href")).toBe("https://mail.google.com/x");
   });
 });

@@ -51,6 +51,20 @@ describe("drawMissing waiver list", () => {
   });
 });
 
+describe("drawMissing prior waivers", () => {
+  it("counts waivers still owed from earlier draws", () => {
+    const out = drawMissing({
+      waivers: [
+        { id: "a", vendor: "Glass", current_status: "na", prior_status: "issue" },
+        { id: "b", vendor: "Katom", current_status: "missing", prior_status: "missing" },
+        { id: "c", vendor: "Fine", current_status: "received", prior_status: "received" },
+      ],
+      flags: [], checklist: [],
+    });
+    expect(out.map((m) => m.label)).toEqual(["Prior lien waiver, problem: Glass", "Lien waivers (prior and current): Katom"]);
+  });
+});
+
 describe("itemsToAddress", () => {
   it("summarizes invoices waiting and proposed change orders", () => {
     const out = itemsToAddress({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checklistRow, isRetiredItem, moveToStage, nextMonthEnd, presetChecklist, rollChecklist, rollWaivers, waiverProgress } from "./drawLogic";
+import { checklistRow, isRetiredItem, moveToStage, nextMonthEnd, presetChecklist, rollChecklist, rollWaivers, carriedDraw, waiverProgress } from "./drawLogic";
 import { waiverChecklistRows } from "./drawLogic";
 
 describe("draw tracking", () => {
@@ -33,6 +33,35 @@ describe("draw tracking", () => {
       { ...base, vendor: "B", current_status: "na" },
     ]);
     expect(rolled).toEqual([{ vendor: "A", amount: null, prior_status: "missing", current_status: "missing", prior_note: "n", current_note: null, sort_order: 0 }]);
+  });
+
+  it("never drops or overwrites a waiver that is still owed from an earlier draw", () => {
+    const base = { id: "1", draw_cycle_id: "c", amount: 5, prior_note: null, current_note: null, sort_order: 0, document_url: null, prior_document_url: null, auto_generated: false };
+    const rolled = rollWaivers([
+      // nothing billed this draw, but last draw's waiver never came in: stays on the list
+      { ...base, vendor: "Glass", prior_status: "issue" as const, current_status: "na" as const, prior_note: "Auto: wrong amount" },
+      // this draw's waiver is in, but the earlier one is still missing: stays open
+      { ...base, vendor: "Inloes", prior_status: "missing" as const, current_status: "received" as const },
+      // both owed: shown as owed, with a note that two draws are open
+      { ...base, vendor: "Both", prior_status: "missing" as const, current_status: "missing" as const },
+      // everything settled and nothing billed: leaves the list
+      { ...base, vendor: "Done", prior_status: "received" as const, current_status: "na" as const },
+    ], 11);
+    expect(rolled.map((r) => [r.vendor, r.prior_status, r.current_status])).toEqual([
+      ["Glass", "issue", "missing"], ["Inloes", "missing", "missing"], ["Both", "missing", "missing"],
+    ]);
+    expect(rolled[0].prior_note).toBe("Still outstanding from draw 10 · Auto: wrong amount");
+    expect(rolled[1].prior_note).toBe("Still outstanding from draw 10");
+    expect(rolled[2].prior_note).toBe("Draw 10 also still owed");
+  });
+
+  it("keeps the original draw number when an outstanding waiver is carried again", () => {
+    const base = { id: "1", draw_cycle_id: "c", amount: 5, current_note: null, sort_order: 0, document_url: null, prior_document_url: null, auto_generated: false };
+    const rolled = rollWaivers([
+      { ...base, vendor: "Glass", prior_status: "issue" as const, current_status: "na" as const, prior_note: "Still outstanding from draw 9 · Auto: wrong amount" },
+    ], 11);
+    expect(rolled[0].prior_note).toBe("Still outstanding from draw 9 · Auto: wrong amount");
+    expect(carriedDraw(rolled[0].prior_note)).toBe(9);
   });
 
   it("counts waivers received, leaving out the ones not owed", () => {

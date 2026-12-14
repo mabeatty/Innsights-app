@@ -15,7 +15,7 @@ export interface MissingItem {
 }
 
 const WAIVER_ROWS = 3;
-interface WaiverIn { id: string; vendor: string; current_status: string }
+interface WaiverIn { id: string; vendor: string; current_status: string; prior_status?: string }
 interface FlagIn { id: string; title: string; severity: string; status: string; created_at: string }
 interface ChecklistIn { label: string; done: boolean }
 
@@ -29,13 +29,14 @@ export function drawMissing(input: {
   const now = input.now ?? Date.now();
   const out: MissingItem[] = [];
 
-  // A draw can owe a dozen waivers: list the first few, then summarize the rest.
-  const owed = input.waivers.filter((w) => w.current_status === "missing" || w.current_status === "issue");
+  // A draw can owe a dozen waivers: list the first few, then summarize the rest. Earlier draws' waivers count too.
+  const OWED = new Set(["missing", "issue"]);
+  const owed = input.waivers.filter((w) => OWED.has(w.current_status) || OWED.has(w.prior_status ?? ""));
   for (const w of owed.slice(0, WAIVER_ROWS)) {
-    out.push({
-      key: `w-${w.id}`, severity: "blocker", waiverId: w.id,
-      label: `${w.current_status === "issue" ? "Lien waiver problem" : "Lien waiver"}: ${w.vendor}`,
-    });
+    const now = OWED.has(w.current_status), before = OWED.has(w.prior_status ?? "");
+    const problem = w.current_status === "issue" || w.prior_status === "issue";
+    const what = now && before ? "Lien waivers (prior and current)" : before ? "Prior lien waiver" : "Lien waiver";
+    out.push({ key: `w-${w.id}`, severity: "blocker", waiverId: w.id, label: `${problem ? `${what}, problem` : what}: ${w.vendor}` });
   }
   if (owed.length > WAIVER_ROWS) {
     const more = owed.length - WAIVER_ROWS;
