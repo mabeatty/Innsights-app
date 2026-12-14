@@ -296,41 +296,49 @@ export default function DrawOverview() {
 
       {selectedProject && cycle && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div className="flex items-center gap-3">
               <h2 className="text-base font-semibold text-foreground">{selectedProject.name}</h2>
               <Select value={cycle.id} onValueChange={setCycleId}>
                 <SelectTrigger aria-label="Draw" className="h-8 w-auto gap-2 rounded-full border-0 bg-foreground/[0.05] px-3 text-sm shadow-none"><SelectValue /></SelectTrigger>
                 <SelectContent>{history.map((c) => <SelectItem key={c.id} value={c.id}>Draw {c.draw_number}</SelectItem>)}</SelectContent>
               </Select>
-              <span className="text-sm text-muted-foreground">
-                {cycle.period_to ? `Period to ${format(parseISO(cycle.period_to), "MMM d, yyyy")} · ` : ""}{money(cycle.amount)}
-              </span>
             </div>
+            <dl className="flex items-center gap-6 border-l border-foreground/10 pl-6">
+              {cycle.period_to && (
+                <div>
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Period ending</dt>
+                  <dd className="text-sm font-medium text-foreground">{format(parseISO(cycle.period_to), "MMM d, yyyy")}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Draw amount</dt>
+                <dd className="text-sm font-medium tabular-nums text-foreground">{money(cycle.amount)}</dd>
+              </div>
+            </dl>
+            <ol className="ml-auto inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-foreground/[0.05] p-1">
+              {STAGES.map((s, i) => {
+                const at = stageIndex(cycle.stage);
+                const when = i <= at ? day(cycle.stage_dates[s.key]) : "";
+                return (
+                  <li key={s.key}>
+                    <span
+                      aria-current={i === at ? "step" : undefined}
+                      title={when ? `${s.label} · ${when}` : s.label}
+                      className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm",
+                        i === at ? "bg-primary font-medium text-primary-foreground" : i < at ? "text-foreground" : "text-muted-foreground")}
+                    >
+                      {i < at && <Check className="h-3.5 w-3.5 text-muted-foreground" />}
+                      {s.label}
+                      {i === at && when && <span className="text-xs opacity-80">{when}</span>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
             {canEdit && <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground hover:text-foreground" disabled={busy} onClick={startNextDraw}><Plus className="mr-1 h-4 w-4" />Draw {history[0].draw_number + 1}</Button>}
           </div>
 
-          {/* Where the draw stands: one slim row, in the same pill style as the page tabs. Dates show on hover and on the current step. */}
-          <ol className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-foreground/[0.05] p-1">
-            {STAGES.map((s, i) => {
-              const at = stageIndex(cycle.stage);
-              const when = i <= at ? day(cycle.stage_dates[s.key]) : "";
-              return (
-                <li key={s.key}>
-                  <span
-                    aria-current={i === at ? "step" : undefined}
-                    title={when ? `${s.label} · ${when}` : s.label}
-                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm",
-                      i === at ? "bg-primary font-medium text-primary-foreground" : i < at ? "text-foreground" : "text-muted-foreground")}
-                  >
-                    {i < at && <Check className="h-3.5 w-3.5 text-muted-foreground" />}
-                    {s.label}
-                    {i === at && when && <span className="text-xs opacity-80">{when}</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
 
           <Section
             title={`Open flags (${allFlags.length - resolvedCount})`}
