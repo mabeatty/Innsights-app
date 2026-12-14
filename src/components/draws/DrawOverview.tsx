@@ -145,7 +145,7 @@ export default function DrawOverview() {
       .order("draw_number", { ascending: false }).limit(1);
     const number = (data?.[0]?.draw_number ?? 0) + 1;
     await save(db.from("draw_cycles").insert({
-      project_id: pid, draw_number: number, stage: "prepped", stage_dates: { prepped: today() },
+      project_id: pid, draw_number: number, stage: "invoices", stage_dates: { invoices: today() },
       checklist: presetChecklist(number),
     }));
     setProjectId(pid);
@@ -163,8 +163,8 @@ export default function DrawOverview() {
       project_id: last.project_id,
       draw_number: last.draw_number + 1,
       period_to: last.period_to ? nextMonthEnd(last.period_to) : null,
-      stage: "prepped",
-      stage_dates: { prepped: today() },
+      stage: "invoices",
+      stage_dates: { invoices: today() },
       checklist: presetChecklist(last.draw_number + 1),
     }).select("id").single();
     if (error) toast.error("Could not start the next draw.");

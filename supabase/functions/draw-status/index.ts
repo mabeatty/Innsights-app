@@ -187,7 +187,6 @@ async function statusOrg(org: string, dry = false) {
       const project = (projs ?? []).find((p: any) => p.id === c.project_id)!;
       const evidence: Evidence = {};
       const proof: Record<string, unknown> = {};
-      evidence.prepped = String(c.created_at).slice(0, 10);
 
       // Invoices loaded: the draw has cost lines and no invoice from the intake still needs a person.
       const { data: dh } = await db.from("draw_history").select("id").eq("project_id", c.project_id).eq("draw_number", c.draw_number).maybeSingle();

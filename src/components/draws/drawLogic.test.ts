@@ -4,8 +4,8 @@ import { waiverChecklistRows } from "./drawLogic";
 
 describe("draw tracking", () => {
   it("dates the new stage and drops later ones when moving back", () => {
-    const dates = { prepped: "2026-11-16", invoices: "2026-11-17", bank: "2026-11-20" };
-    expect(moveToStage(dates, "invoices", "2026-12-01")).toEqual({ prepped: "2026-11-16", invoices: "2026-11-17" });
+    const dates = { invoices: "2026-11-16", check: "2026-11-17", bank: "2026-11-20" };
+    expect(moveToStage(dates, "check", "2026-12-01")).toEqual({ invoices: "2026-11-16", check: "2026-11-17" });
     expect(moveToStage(dates, "funded", "2026-12-01")).toEqual({ ...dates, funded: "2026-12-01" });
   });
 
@@ -72,7 +72,7 @@ describe("pre-submission checklist", () => {
   });
 
   it("gives each draw's lien waivers their own item, done only when everything owed is in", () => {
-    const rows = waiverChecklistRows({ stage: "prepped", drawNumber: 10, waivers: [
+    const rows = waiverChecklistRows({ stage: "invoices", drawNumber: 10, waivers: [
       w("A Electric", "received", "received"),
       w("B Plumbing", "missing", "received"),
       w("C Framing", "issue", "missing", "Wrong through date"),
@@ -85,7 +85,7 @@ describe("pre-submission checklist", () => {
   });
 
   it("marks a draw's waivers done when all are in, and has no earlier draw on draw 1", () => {
-    const rows = waiverChecklistRows({ stage: "prepped", drawNumber: 1, waivers: [w("A", "received", "na")] });
+    const rows = waiverChecklistRows({ stage: "invoices", drawNumber: 1, waivers: [w("A", "received", "na")] });
     expect(rows).toEqual([{ label: "Draw 1 lien waivers (conditional)", done: true }]);
   });
 });

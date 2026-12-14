@@ -1,9 +1,8 @@
 export const STAGES = [
-  { key: "prepped", label: "Prepped" },
   { key: "invoices", label: "Invoices loaded" },
   { key: "check", label: "Check passed" },
   { key: "amy", label: "Amy reviewed" },
-  { key: "approval", label: "Internal approval" },
+  { key: "approval", label: "Final Approval" },
   { key: "bank", label: "Sent to bank" },
   { key: "funded", label: "Funded" },
 ] as const;
