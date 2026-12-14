@@ -17,7 +17,7 @@ interface Props {
 
 /**
  * "Invoice Approvers" section for Project Info. Two dropdowns (Project Manager, Project Lead), each listing org members, saved to project_approvers.
- * The Coordinator step is optional and only applies once someone is assigned; the
+ * Optional steps (none today) only apply once someone is assigned; the
  * Manager and Lead steps are always required before an invoice becomes a formal AIA transaction.
  */
 export function ProjectApprovers({ projectId }: Props) {

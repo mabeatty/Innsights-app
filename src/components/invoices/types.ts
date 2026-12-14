@@ -40,7 +40,7 @@ export const APPROVER_ROLES: { key: ApproverRole; label: string }[] = [
   { key: "project_lead", label: "Project Lead" },
 ];
 /** Steps that only exist on a project once someone is assigned to them (the others are always required). */
-export const OPTIONAL_APPROVER_ROLES: ApproverRole[] = ["project_coordinator"];
+export const OPTIONAL_APPROVER_ROLES: ApproverRole[] = [];
 
 export type ApprovalDecision = "Pending" | "Approved" | "Rejected";
 
