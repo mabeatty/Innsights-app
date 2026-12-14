@@ -3,10 +3,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { BudgetRow, BudgetTransaction, fmtDecimal } from "./types";
-import ProjectRisksCard from "./ProjectRisksCard";
 import { useAPAging, daysPastDue as apDaysPastDue, daysAgo as apDaysAgo, fmtShortDate as apFmtShortDate } from "./useAPAging";
 import InvoiceDetailDialog from "../invoices/InvoiceDetailDialog";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import DraftEmailDialog, { type DraftTarget } from "../draws/DraftEmailDialog";
+import { useProjectSummary } from "./summary/useProjectSummary";
+import { ActivityCard, DrawCard, ItemsCard, ScheduleCard } from "./summary/SummaryPanels";
+import { buildTimeline, drawMissing, itemsToAddress } from "./summary/summaryLogic";
 
 interface Props {
   budgetRows: BudgetRow[];
@@ -23,13 +26,6 @@ interface CostGroup {
   balance: number;
   retainage: number;
 }
-
-const fmtCompact = (v: number) =>
-  Math.abs(v) >= 1_000_000
-    ? `$${(v / 1_000_000).toFixed(2)}M`
-    : Math.abs(v) >= 1_000
-    ? `$${(v / 1_000).toFixed(0)}K`
-    : fmtDecimal(v);
 
 const daysAgo = (dateStr: string) => {
   const d = new Date(dateStr);
@@ -56,6 +52,18 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
   const { approvedRows: apRows, refetch: refetchAPAging } = useAPAging(projectId);
   const [apExpanded, setApExpanded] = useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const { data: summary } = useProjectSummary(projectId);
+  const [emailTarget, setEmailTarget] = useState<DraftTarget | null>(null);
+  const missing = useMemo(
+    () => (summary.draw
+      ? drawMissing({
+          waivers: summary.waivers, flags: summary.flags, checklist: summary.draw.checklist ?? [],
+        })
+      : []),
+    [summary]
+  );
+  const todo = useMemo(() => itemsToAddress({ invoices: summary.pendingInvoices, changeOrders: summary.changeOrders }), [summary]);
+  const timeline = useMemo(() => buildTimeline(summary.tasks, summary.opening), [summary]);
 
   useEffect(() => {
     if (!isPartner) return;
@@ -98,11 +106,6 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
     [transactions]
   );
 
-  const totalDeferred = useMemo(
-    () => transactions.filter((t) => t.status === "Deferred").reduce((s, t) => s + Number(t.amount), 0),
-    [transactions]
-  );
-
   const computeGroup = (costType: string): CostGroup => {
     const rows = budgetRows.filter((r) => r.cost_type === costType);
     const scheduled = rows.reduce((s, r) => s + Number(r.scheduled_value), 0);
@@ -125,9 +128,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
 
   const projectCost = hard.scheduled + soft.scheduled;
   const totalCompleted = hard.completed + soft.completed;
-  const totalRetainage = hard.retainage + soft.retainage;
   const balanceToFinish = projectCost - totalCompleted;
-  const pctComplete = projectCost > 0 ? (totalCompleted / projectCost) * 100 : 0;
 
   const costPerKey = roomCount && roomCount > 0 ? projectCost / roomCount : null;
 
@@ -177,12 +178,10 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
       });
   }, [plaidAccountId, isPartner]);
 
-  const groups = [hard, soft];
-
   return (
     <div className="space-y-6 pt-4">
       {/* Top metric row */}
-      <div className={`grid grid-cols-2 gap-3 ${isPartner ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
+      <div className={`grid grid-cols-2 gap-3 md:grid-cols-4`}>
         {summaryCards.map((c) => (
           <Card key={c.label}>
             <CardContent className="pt-4 pb-3 px-4">
@@ -206,7 +205,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
         </Card>
       </div>
 
-      {/* Cash & Payables + Cost Breakdown */}
+      {/* Cash & payables and the current draw */}
       <div className="grid gap-4 lg:grid-cols-5">
         {isPartner && (
           <Card className="lg:col-span-3">
@@ -306,52 +305,18 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
           </Card>
         )}
 
-        <Card className={isPartner ? "lg:col-span-2" : "lg:col-span-5"}>
-          <CardContent className="pt-5">
-            <h3 className="text-sm font-semibold text-muted-foreground mb-3">
-              Cost Breakdown
-            </h3>
-            <div className="rounded-lg border overflow-hidden">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
-                    <th className="px-3 py-2">Category</th>
-                    <th className="px-3 py-2 text-right">Scheduled</th>
-                    <th className="px-3 py-2 text-right">Complete</th>
-                    <th className="px-3 py-2 text-right">%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {groups.map((g) => (
-                    <tr key={g.label} className="border-t hover:bg-muted/20 transition-colors">
-                      <td className="px-3 py-2 font-medium">{g.label}</td>
-                      <td className="px-3 py-2 text-right">{fmtCompact(g.scheduled)}</td>
-                      <td className="px-3 py-2 text-right">{fmtCompact(g.completed)}</td>
-                      <td className="px-3 py-2 text-right">{g.pctComplete.toFixed(1)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t bg-muted/50 font-semibold text-xs">
-                    <td className="px-3 py-2">Total</td>
-                    <td className="px-3 py-2 text-right">{fmtCompact(projectCost)}</td>
-                    <td className="px-3 py-2 text-right">{fmtCompact(totalCompleted)}</td>
-                    <td className="px-3 py-2 text-right">{pctComplete.toFixed(1)}%</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-            {totalRetainage > 0 && (
-              <p className="text-xs text-muted-foreground mt-2">Retainage held: {fmtDecimal(totalRetainage)}</p>
-            )}
-            {totalDeferred > 0 && (
-              <p className="text-xs text-muted-foreground mt-1">Deferred fees: {fmtDecimal(totalDeferred)}</p>
-            )}
-          </CardContent>
-        </Card>
+        <div className={isPartner ? "lg:col-span-2" : "lg:col-span-5"}>
+          <DrawCard draw={summary.draw} missing={missing} projectId={projectId} onEmail={setEmailTarget} />
+        </div>
       </div>
 
-      <ProjectRisksCard projectId={projectId} />
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.5fr_1fr]">
+        <ItemsCard items={todo} />
+        <ScheduleCard timeline={timeline} />
+        <ActivityCard events={summary.activity} />
+      </div>
+
+      <DraftEmailDialog target={emailTarget} onClose={() => setEmailTarget(null)} onSent={() => setEmailTarget(null)} />
 
       <InvoiceDetailDialog
         invoiceId={selectedInvoiceId}
