@@ -12,18 +12,23 @@ const db = supabase as any;
 
 export interface DraftTarget { projectId: string; label: string; flagId?: string; waiverId?: string; vendor?: string }
 
-/** Drafts an email about one open item. The user reviews it and sends it from Gmail. */
+/** Drafts an email about one open item. The user reviews it and sends it from their work mailbox. */
 export default function DraftEmailDialog({ target, onClose, onSent }: { target: DraftTarget | null; onClose: () => void; onSent?: () => void }) {
   const [form, setForm] = useState<{ to: string; cc: string; subject: string; body: string } | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [sending, setSending] = useState(false);
+  const [from, setFrom] = useState("");
 
   useEffect(() => {
     if (!target) return;
     let stale = false;
     setForm(null);
+    setFrom("");
+    supabase.functions.invoke("send-draw-email", { body: { preview: true } })
+      .then(({ data }) => { if (!stale && data?.from) setFrom(String(data.from)); })
+      .catch(() => {});
     setNote("");
     setError("");
     supabase.functions.invoke("draft-draw-email", { body: { flagId: target.flagId, waiverId: target.waiverId } })
@@ -67,13 +72,6 @@ export default function DraftEmailDialog({ target, onClose, onSent }: { target: 
     onClose();
   };
 
-  const copy = async () => {
-    if (!form) return;
-    await navigator.clipboard.writeText(`Subject: ${form.subject}\n\n${form.body}`);
-    toast.success("Copied.");
-    void remember();
-  };
-
   const field = (key: "to" | "cc" | "subject", label: string) => (
     <div className="grid grid-cols-[64px_1fr] items-center gap-2">
       <Label htmlFor={`draft-${key}`}>{label}</Label>
@@ -95,6 +93,10 @@ export default function DraftEmailDialog({ target, onClose, onSent }: { target: 
         ) : (
           <div className="space-y-3">
             {note && <p className="text-sm text-muted-foreground">{note}</p>}
+            <div className="grid grid-cols-[64px_1fr] items-center gap-2 text-sm">
+              <span className="text-muted-foreground">From</span>
+              <span>{from || "Your work mailbox"}</span>
+            </div>
             {field("to", "To")}
             {field("cc", "Cc")}
             {field("subject", "Subject")}
@@ -102,7 +104,6 @@ export default function DraftEmailDialog({ target, onClose, onSent }: { target: 
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={copy} disabled={!form || sending}>Copy</Button>
           <Button onClick={send} disabled={!form || sending}>{sending ? "Sending…" : "Send"}</Button>
         </DialogFooter>
       </DialogContent>

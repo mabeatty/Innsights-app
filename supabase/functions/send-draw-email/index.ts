@@ -73,8 +73,10 @@ Deno.serve(async (req) => {
     const input = await req.json().catch(() => ({}));
     const to = list(input.to), cc = list(input.cc);
     const subject = clean(input.subject), body = String(input.body ?? "");
-    if (!to.length) return json({ error: "Add at least one recipient." }, 400);
-    if (!subject || !body.trim()) return json({ error: "The subject and message can't be empty." }, 400);
+    if (input.preview !== true) {
+      if (!to.length) return json({ error: "Add at least one recipient." }, 400);
+      if (!subject || !body.trim()) return json({ error: "The subject and message can't be empty." }, 400);
+    }
 
     // It goes out from the sender's own mailbox, so it lands in their Sent folder and replies come back to them.
     // Someone may sign in to Innsights with a different address than their work mailbox (a personal login, say). Then the
@@ -88,6 +90,8 @@ Deno.serve(async (req) => {
       const same = first ? connected.filter((e) => e.split("@")[0] === first) : [];
       if (same.length === 1) mailbox = same[0];
     }
+    // The email window asks first who it will go out as, so the sender is visible before pressing Send.
+    if (input.preview === true) return json({ from: mailbox });
     let access = "";
     if (delegationOn() && mailbox.endsWith("@witnessinv.com")) {
       try { access = await delegatedToken(mailbox); } catch { /* not authorised in Google yet: use a saved connection below */ }
@@ -155,7 +159,7 @@ Deno.serve(async (req) => {
         });
       }
     } catch (e) { console.error("send-draw-email followup", e); }
-    return json({ ok: true });
+    return json({ ok: true, from: mailbox });
   } catch (e) {
     console.error("send-draw-email", e);
     return json({ error: "The email could not be sent. Try again." }, 500);
