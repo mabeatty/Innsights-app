@@ -715,7 +715,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                         {st === "in_quickbooks" && `Bill ${inv.qb_bill_id} created${inv.qb_last_synced_at ? ` ${format(new Date(inv.qb_last_synced_at), "MMM d, yyyy p")}` : ""}.`}
                         {st === "pending" && "Sending to QuickBooks…"}
                         {st === "error" && `Not sent: ${inv.qb_sync_error}`}
-                        {!["in_quickbooks", "pending", "error"].includes(st) && `Status: ${st}${inv.qb_bill_id ? ` (bill ${inv.qb_bill_id})` : ""}`}
+                        {!["in_quickbooks", "pending", "error"].includes(st) && ({ partially_paid: "Partially paid", paid: "Paid", cleared: "Paid and cleared", reconciled: "Reconciled", voided: "Voided" } as Record<string, string>)[st] + ` — bill ${inv.qb_bill_id}` + (inv.qb_amount_paid != null ? `, paid ${formatCurrency(inv.qb_amount_paid)}` : "") + (inv.qb_bill_balance ? `, balance ${formatCurrency(inv.qb_bill_balance)}` : "") + (inv.paid_date ? `, last payment ${inv.paid_date}` : "") + (inv.check_number ? ` (#${inv.check_number})` : "")}
                       </div>
                       {st === "in_quickbooks" && inv.qb_sync_error && <div className="text-xs text-amber-600">{inv.qb_sync_error}</div>}
                     </div>

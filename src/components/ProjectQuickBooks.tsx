@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 /**
@@ -12,11 +12,16 @@ import { toast } from "sonner";
 export default function ProjectQuickBooks({ projectId }: { projectId: string }) {
   const [conn, setConn] = useState<{ id: string; company_name: string | null; updated_at: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [exceptions, setExceptions] = useState<{ id: string; kind: string; detail: string | null }[]>([]);
 
   const load = useCallback(async () => {
     const { data } = await (supabase as any)
       .from("quickbooks_connections").select("id, company_name, updated_at").eq("project_id", projectId).maybeSingle();
     setConn(data ?? null);
+    const { data: ex } = await (supabase as any)
+      .from("qb_sync_exceptions").select("id, kind, detail").eq("project_id", projectId).is("resolved_at", null).order("detected_at", { ascending: false });
+    setExceptions(ex ?? []);
   }, [projectId]);
   useEffect(() => { load(); }, [load]);
 
@@ -26,6 +31,16 @@ export default function ProjectQuickBooks({ projectId }: { projectId: string }) 
     setBusy(false);
     if (error || !data?.auth_url) { toast.error("Failed to start QuickBooks connection."); return; }
     window.location.href = data.auth_url;
+  };
+
+  const syncNow = async () => {
+    setSyncing(true);
+    const { data, error } = await supabase.functions.invoke("quickbooks-sync-payments", { body: { project_id: projectId } });
+    setSyncing(false);
+    const err = error?.message || data?.projects?.[0]?.error;
+    if (err) toast.error(`QuickBooks sync: ${err}`);
+    else toast.success(`Synced ${data?.projects?.[0]?.updated ?? 0} invoice(s) from QuickBooks.`);
+    load();
   };
 
   const disconnect = async () => {
@@ -45,6 +60,9 @@ export default function ProjectQuickBooks({ projectId }: { projectId: string }) 
             </div>
             <div className="flex items-center gap-2">
               <Badge variant="default" className="text-xs">Connected</Badge>
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={syncNow} disabled={syncing}>
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> Sync payments
+              </Button>
               <Button variant="outline" size="sm" className="text-destructive" onClick={disconnect}><Trash2 className="h-3.5 w-3.5" /></Button>
             </div>
           </>
@@ -55,6 +73,12 @@ export default function ProjectQuickBooks({ projectId }: { projectId: string }) 
           </>
         )}
       </div>
+      {conn && exceptions.length > 0 && (
+        <div className="border border-amber-200 bg-amber-50 rounded-md p-3 space-y-1">
+          <p className="text-xs font-medium text-amber-800">{exceptions.length} QuickBooks item{exceptions.length === 1 ? "" : "s"} to look at</p>
+          {exceptions.map((e) => <p key={e.id} className="text-xs text-amber-800">• {e.detail}</p>)}
+        </div>
+      )}
     </section>
   );
 }
