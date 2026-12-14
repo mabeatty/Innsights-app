@@ -102,6 +102,24 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   };
 
   // Approve or Reject a single role's step.
+  const [qbSending, setQbSending] = useState(false);
+  const sendToQuickBooks = async (quiet = false) => {
+    if (!invoice) return;
+    setQbSending(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("quickbooks-create-bill", { body: { invoice_id: invoice.id } });
+      if (error) throw error;
+      if (data?.error) toast.error(`QuickBooks: ${data.error}`);
+      else if (data?.ok) toast.success("Bill created in QuickBooks.");
+      else if (data?.skipped && !quiet) toast.info(data.skipped);
+    } catch (e: any) {
+      toast.error(e?.message || "Couldn't reach QuickBooks.");
+    } finally {
+      setQbSending(false);
+      await load(); onChange();
+    }
+  };
+
   const decide = async (role: ApproverRole, decision: "Approved" | "Rejected", notes: string) => {
     if (!invoice) return;
     if (decision === "Approved" && !hasDivision) { toast.error("Assign a division before approving this invoice."); return; }
@@ -167,6 +185,9 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
           body: `${label} was rejected at the ${roleLabel(role)} step.`,
         }]);
       }
+
+      // Fully approved: create the bill in the project's QuickBooks company (skipped if none is connected).
+      if (overall === "Approved") void sendToQuickBooks(true);
 
       toast.success(`${roleLabel(role)}: ${decision}`);
       setPending(null); setActionNotes("");
@@ -669,6 +690,39 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
               )}
 
               <Separator />
+
+              {invoice.status === "Approved" && (() => {
+                const inv: any = invoice;
+                const st: string | null = inv.qb_sync_status ?? null;
+                if (st === "not_connected" || !st) {
+                  return (
+                    <div className="border rounded-md p-3 flex items-center justify-between gap-3 mb-3">
+                      <div>
+                        <div className="text-sm font-medium">QuickBooks</div>
+                        <div className="text-xs text-muted-foreground">
+                          {st === "not_connected" ? "This project has no QuickBooks company connected yet." : "Not sent to QuickBooks yet."}
+                        </div>
+                      </div>
+                      <Button size="sm" variant="outline" onClick={() => sendToQuickBooks()} disabled={qbSending}>{qbSending ? "Sending…" : "Send to QuickBooks"}</Button>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="border rounded-md p-3 flex items-center justify-between gap-3 mb-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">QuickBooks</div>
+                      <div className="text-xs text-muted-foreground">
+                        {st === "in_quickbooks" && `Bill ${inv.qb_bill_id} created${inv.qb_last_synced_at ? ` ${format(new Date(inv.qb_last_synced_at), "MMM d, yyyy p")}` : ""}.`}
+                        {st === "pending" && "Sending to QuickBooks…"}
+                        {st === "error" && `Not sent: ${inv.qb_sync_error}`}
+                        {!["in_quickbooks", "pending", "error"].includes(st) && `Status: ${st}${inv.qb_bill_id ? ` (bill ${inv.qb_bill_id})` : ""}`}
+                      </div>
+                      {st === "in_quickbooks" && inv.qb_sync_error && <div className="text-xs text-amber-600">{inv.qb_sync_error}</div>}
+                    </div>
+                    {st === "error" && <Button size="sm" variant="outline" onClick={() => sendToQuickBooks()} disabled={qbSending}>{qbSending ? "Sending…" : "Retry"}</Button>}
+                  </div>
+                );
+              })()}
 
               {/* Approval panel */}
               <div className="space-y-3">
