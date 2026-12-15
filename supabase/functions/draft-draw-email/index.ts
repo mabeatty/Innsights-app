@@ -84,13 +84,37 @@ Return only JSON: {"to":[email],"cc":[email],"subject":string,"body":string,"not
       try { if (from >= 0 && to > from) { draft = JSON.parse(text.slice(from, to + 1)); break; } } catch { /* fall through */ }
       console.error("draft-draw-email", model, "no usable JSON", reply.stop_reason, text.slice(0, 200));
     }
-    if (!draft) throw new Error("Writer returned no usable draft");
+    let templated = false;
+    if (!draft) {
+      // The writer is unavailable (for example the AI account is out of credit): fall back to a plain template so a chase can still go out.
+      templated = true;
+      const owed = (context.lien_waivers as any[]).flatMap((w) => [
+        w[`unconditional_for_draw_${n - 1}`] === "missing" || w[`unconditional_for_draw_${n - 1}`] === "issue" ? `${w.vendor}: unconditional lien waiver for draw ${n - 1}` : null,
+        w[`conditional_for_draw_${n}`] === "missing" || w[`conditional_for_draw_${n}`] === "issue" ? `${w.vendor}: conditional lien waiver for draw ${n}` : null,
+      ]).filter(Boolean) as string[];
+      const key = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const cs = (contacts ?? []) as any[];
+      const own = item.vendor ? cs.find((c) => key(c.company ?? "").includes(key(item.vendor)) || key(item.vendor).includes(key(c.company ?? "x"))) : null;
+      const gc = cs.find((c) => /general contractor|contractor|construction|gc|cm/i.test(`${c.role ?? ""}`)) ?? cs[0] ?? null;
+      const target = own ?? gc;
+      const sender = context.sender || "";
+      const name = (target?.contact_name ?? "").split(" ")[0];
+      const subject = `${context.project} \u2013 Draw ${n}: ${flagId ? item.title : `lien waivers \u2013 ${item.vendor}`}`;
+      const lines = flagId
+        ? [`Following up on an open item for draw ${n}: ${item.title}.`, owed.length ? `Still outstanding:\n${owed.map((o) => `- ${o}`).join("\n")}` : "", "Could you send an update or the missing documents when you can?"]
+        : [owed.length ? `We are still missing the following for draw ${n}:\n${owed.map((o) => `- ${o}`).join("\n")}` : `Checking on the lien waivers for ${item.vendor} on draw ${n}.`, "Could you send the signed, notarized waivers when you can?"];
+      draft = {
+        to: target?.email ? [target.email] : [], cc: [], subject,
+        body: `${name ? `Hi ${name},` : "Hello,"}\n\n${lines.filter(Boolean).join("\n\n")}\n\nThank you,\n${sender}`,
+        note: "Written from a template because automatic drafting is unavailable right now. Check the recipient and wording before sending.",
+      };
+    }
 
     const known = new Set([...(contacts ?? []), ...team].map((c) => c.email.toLowerCase()));
     const only = (list: unknown) => (Array.isArray(list) ? list.filter((e) => typeof e === "string" && known.has(e.toLowerCase())) : []);
     return json({
       to: only(draft.to), cc: only(draft.cc),
-      subject: String(draft.subject ?? ""), body: String(draft.body ?? ""), note: String(draft.note ?? ""),
+      subject: String(draft.subject ?? ""), body: String(draft.body ?? ""), note: String(draft.note ?? ""), templated,
     });
   } catch (e) {
     console.error("draft-draw-email", e);
