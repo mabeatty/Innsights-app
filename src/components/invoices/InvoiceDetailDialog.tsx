@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CheckCircle2, XCircle, Clock, MessageCircle, Mail, ExternalLink, FolderOpen, Pencil, Plus, Trash2, Stamp } from "lucide-react";
+import { CheckCircle2, XCircle, Clock, MessageCircle, Mail, ExternalLink, FolderOpen, Pencil, Plus, Trash2, Stamp, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +43,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   const [newComment, setNewComment] = useState("");
   const [pending, setPending] = useState<null | { role: ApproverRole; kind: "reject" | "approve" }>(null);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
+  const [reopenOpen, setReopenOpen] = useState(false);
   const [actionNotes, setActionNotes] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -85,7 +86,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   }, [invoiceId]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (!invoiceId) { setPending(null); setMoreInfoOpen(false); setActionNotes(""); setIsEditing(false); } }, [invoiceId]);
+  useEffect(() => { if (!invoiceId) { setPending(null); setMoreInfoOpen(false); setReopenOpen(false); setActionNotes(""); setIsEditing(false); } }, [invoiceId]);
 
   const approvalFor = (role: ApproverRole) => approvals.find((a) => a.approver_role === role);
   // An invoice can't be approved until it has a division (it has to reach the AIA).
@@ -194,6 +195,59 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
       await load(); onChange();
     } catch (e: any) {
       toast.error(e?.message || "Failed to record decision.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // An approval made by mistake can be taken back: every step goes back to Pending, the invoice becomes editable
+  // again, and its transaction lines stop counting as draw-eligible. It can't be taken back once money has moved
+  // or the invoice is on a draw that has been submitted.
+  const canReopen = !!user && (isAdmin || approvals.some((a) => a.approver_id === user.id));
+  const reopenApproval = async () => {
+    if (!invoice) return;
+    const reason = actionNotes.trim();
+    if (!reason) { toast.error("Say why the approval is being reopened."); return; }
+    const inv: any = invoice;
+    if (inv.paid_date || inv.check_number || ["paid", "partially_paid", "cleared", "reconciled"].includes(inv.qb_sync_status ?? "")) {
+      toast.error("This invoice has already been paid, so its approval can't be reopened."); return;
+    }
+    setSaving(true);
+    try {
+      const { data: lines, error: lineErr } = await supabase
+        .from("budget_transactions").select("id, status, draw_id, draw_history(draw_number, status)").eq("invoice_id", invoice.id);
+      if (lineErr) throw lineErr;
+      const locked = ((lines ?? []) as any[]).find((l) => l.status === "Paid" || (l.draw_id && String(l.draw_history?.status ?? "").toLowerCase() !== "draft"));
+      if (locked) {
+        toast.error(locked.status === "Paid"
+          ? "A transaction on this invoice is already marked paid, so its approval can't be reopened."
+          : `This invoice is on draw ${locked.draw_history?.draw_number ?? ""} (${locked.draw_history?.status}). Take it off the draw first.`.replace("  ", " "));
+        return;
+      }
+      const { error: apprErr } = await supabase.from("invoice_approvals")
+        .update({ status: "Pending", notes: null, decided_at: null }).eq("invoice_id", invoice.id);
+      if (apprErr) throw apprErr;
+      const { error: invErr } = await supabase.from("invoices")
+        .update({ status: "Pending", approved_by: null, approved_at: null, rejection_reason: null }).eq("id", invoice.id);
+      if (invErr) throw invErr;
+      await supabase.from("budget_transactions").update({ status: "Pending" }).eq("invoice_id", invoice.id).eq("status", "Approved");
+      await supabase.from("invoice_comments").insert({
+        invoice_id: invoice.id, author_id: user?.id, author_name: myName, body: `Approval reopened: ${reason}`,
+      });
+      await recordAudit("Approval reopened", reason);
+      const label = `${invoice.vendor_name ?? "Invoice"} · ${formatCurrency(invoice.amount)}`;
+      await createNotifications([
+        ...approvals.filter((a) => a.approver_id && a.approver_id !== user?.id).map((a) => ({
+          user_id: a.approver_id, invoice_id: invoice.id,
+          title: "Invoice approval reopened", body: `${myName} reopened the approval for ${label}: ${reason}`,
+        })),
+        { user_id: invoice.submitted_by, invoice_id: invoice.id, title: "Invoice approval reopened", body: `${myName} reopened the approval for ${label}: ${reason}` },
+      ]);
+      toast.success("Approval reopened. You can edit the invoice and approve it again.");
+      setReopenOpen(false); setActionNotes("");
+      await load(); onChange();
+    } catch (e: any) {
+      toast.error(e?.message || "Couldn't reopen the approval.");
     } finally {
       setSaving(false);
     }
@@ -351,6 +405,34 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
             });
             if (insErr) throw insErr;
           }
+        }
+      }
+
+      // Keep the project's transaction lines in step with the edited invoice while it is still open. Approved,
+      // paid or on-a-draw invoices are left alone (reopen the approval first).
+      if (hasLineItems && !["Approved", "Routed for Payment", "Paid"].includes(invoice.status)) {
+        const { data: oldRows } = await supabase.from("budget_transactions").select("*").eq("invoice_id", invoice.id);
+        const rows = (oldRows ?? []) as any[];
+        if (rows.length && !rows.some((r) => r.draw_id || r.status === "Paid")) {
+          const base = rows[0];
+          const { error: delTxn } = await supabase.from("budget_transactions").delete().eq("invoice_id", invoice.id);
+          if (delTxn) throw delTxn;
+          const { error: insTxn } = await supabase.from("budget_transactions").insert(editLineItems.map((r) => {
+            const [num, ...rest] = r.category.split(" — ");
+            const gross = r.amount.trim() ? Number(r.amount) : 0;
+            const ret = r.retainage_amount.trim() ? Number(r.retainage_amount) : 0;
+            return {
+              project_id: base.project_id, invoice_id: invoice.id, transaction_group_id: base.transaction_group_id,
+              transaction_type: base.transaction_type, transaction_number: base.transaction_number,
+              date: editForm.invoice_date || base.date, payee: editForm.vendor_name.trim() || base.payee,
+              division_number: num.trim(), division_name: rest.join(" — ").trim(),
+              description: rows.find((o) => o.division_number === num.trim())?.description ?? "",
+              amount: gross, retainage_percent: gross > 0 ? (ret / gross) * 100 : 0, retainage_amount: ret, net_amount: gross - ret,
+              status: "Pending", notes: editForm.notes.trim() || null, document_url: base.document_url,
+              contract_id: base.contract_id, retainage_mode: base.retainage_mode,
+            };
+          }));
+          if (insTxn) throw insTxn;
         }
       }
 
@@ -557,8 +639,8 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                   {(invoice.status === "Approved" || invoice.status === "Routed for Payment") && (
                     <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
                       This invoice is already {invoice.status.toLowerCase()}. Editing it here won't automatically update
-                      any budget/draw data that was already synced from it — double-check those separately if the
-                      amount changes.
+                      any budget/draw data that was already synced from it. If the approval was a mistake, use "Reopen approval"
+                      first, then edit.
                     </p>
                   )}
                   <div className="flex justify-end gap-2 pt-1">
@@ -726,7 +808,28 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
 
               {/* Approval panel */}
               <div className="space-y-3">
-                <div className="text-sm font-medium">Approval chain</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-medium">Approval chain</div>
+                  {invoice.status === "Approved" && canReopen && !reopenOpen && (
+                    <Button size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => { setReopenOpen(true); setActionNotes(""); }} disabled={saving}>
+                      <RotateCcw className="h-3.5 w-3.5" />Reopen approval
+                    </Button>
+                  )}
+                </div>
+                {reopenOpen && (
+                  <div className="border rounded-md p-3 space-y-2 bg-amber-50 border-amber-200">
+                    <div className="text-xs font-medium">Take this approval back</div>
+                    <p className="text-xs text-muted-foreground">
+                      Every approval step goes back to Pending and the invoice can be edited. It will need to be approved again before it can go on a draw.
+                      {(invoice as any).qb_bill_id ? " A QuickBooks bill was already created and won't change; update or void it in QuickBooks if the amount changes." : ""}
+                    </p>
+                    <Textarea rows={2} value={actionNotes} onChange={(e) => setActionNotes(e.target.value)} placeholder="Why is the approval being reopened? (required)" />
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setReopenOpen(false)} disabled={saving}>Cancel</Button>
+                      <Button size="sm" onClick={reopenApproval} disabled={saving}>{saving ? "Reopening…" : "Reopen approval"}</Button>
+                    </div>
+                  </div>
+                )}
                 {approvals.length > 0 && APPROVER_ROLES.filter((role) => !OPTIONAL_APPROVER_ROLES.includes(role.key) || approvalFor(role.key)).map((role) => {
                   const a = approvalFor(role.key);
                   const status = a?.status ?? "Pending";
