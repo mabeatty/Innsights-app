@@ -229,6 +229,12 @@ export default function DrawOverview() {
       : <span className="px-2 text-sm text-muted-foreground">—</span>;
   };
   const attention = cycleWaivers.filter(needsAttention);
+  // A draw's column drops off once nothing is owed in it (everything received or not applicable); "Show complete" brings it back.
+  const owedIn = (field: "prior_status" | "current_status") => cycleWaivers.some((w) => (w[field] === "missing" || w[field] === "issue")
+    && !(field === "prior_status" && cycle && (carriedDraw(w.prior_note) ?? cycle.draw_number) < cycle.draw_number - 1));
+  const showPrior = showSettled || owedIn("prior_status");
+  const showCurrent = showSettled || owedIn("current_status") || !showPrior;
+  const waiverCols = 2 + older.draws.length + (showPrior ? 1 : 0) + (showCurrent ? 1 : 0);
   const settled = cycleWaivers.filter((w) => !needsAttention(w));
   const listedWaivers = showSettled ? [...attention, ...settled] : attention;
 
@@ -404,8 +410,8 @@ export default function DrawOverview() {
                       <tr className="border-b text-xs text-muted-foreground">
                         <th className="px-4 py-2 text-left text-xs font-medium">Vendor</th>
                         {older.draws.map((k) => <th key={k} className="px-2 py-2 text-left text-xs font-medium">Draw {k}</th>)}
-                        <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number - 1}</th>
-                        <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number}</th>
+                        {showPrior && <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number - 1}</th>}
+                        {showCurrent && <th className="px-2 py-2 text-left text-xs font-medium">Draw {cycle.draw_number}</th>}
                         <th />
                       </tr>
                     </thead>
@@ -431,8 +437,8 @@ export default function DrawOverview() {
                             <FollowupNote items={followups.filter((x) => x.draw_cycle_id === w.draw_cycle_id && x.vendor === w.vendor)} />
                           </td>
                           {older.draws.map((k) => <td key={k} className="px-2 py-2">{olderCell(w.vendor, k)}</td>)}
-                          <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>
-                          <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>
+                          {showPrior && <td className="px-2 py-2">{waiverSelect(w, "prior_status")}</td>}
+                          {showCurrent && <td className="px-2 py-2">{waiverSelect(w, "current_status")}</td>}
                           <td className="whitespace-nowrap px-2 py-2 text-right">
                             {canEdit && needsAttention(w) && (
                               <Button variant="ghost" size="icon" className="h-8 w-8" title="Draft email" aria-label={`Draft email about ${w.vendor}`}
@@ -450,13 +456,13 @@ export default function DrawOverview() {
                             <div className="text-xs text-muted-foreground">Not on this draw's list, but still owes an earlier draw</div>
                           </td>
                           {older.draws.map((k) => <td key={k} className="px-2 py-2">{olderCell(older.names.get(key) ?? key, k)}</td>)}
-                          <td className="px-2 py-2"><span className="px-2 text-sm text-muted-foreground">—</span></td>
-                          <td className="px-2 py-2"><span className="px-2 text-sm text-muted-foreground">—</span></td>
+                          {showPrior && <td className="px-2 py-2"><span className="px-2 text-sm text-muted-foreground">—</span></td>}
+                          {showCurrent && <td className="px-2 py-2"><span className="px-2 text-sm text-muted-foreground">—</span></td>}
                           <td />
                         </tr>
                       ))}
-                      {cycleWaivers.length === 0 && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">No vendors listed yet. They're added as invoices come in.</td></tr>}
-                      {cycleWaivers.length > 0 && attention.length === 0 && goneVendors.length === 0 && !showSettled && <tr><td colSpan={4} className="px-4 py-4 text-muted-foreground">Nothing outstanding.</td></tr>}
+                      {cycleWaivers.length === 0 && <tr><td colSpan={waiverCols} className="px-4 py-4 text-muted-foreground">No vendors listed yet. They're added as invoices come in.</td></tr>}
+                      {cycleWaivers.length > 0 && attention.length === 0 && goneVendors.length === 0 && !showSettled && <tr><td colSpan={waiverCols} className="px-4 py-4 text-muted-foreground">Nothing outstanding.</td></tr>}
                     </tbody>
                   </table>
                 </div>
