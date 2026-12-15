@@ -82,8 +82,6 @@ export default function DrawOverview() {
   const [showSettled, setShowSettled] = useState(false);
   const [flagForm, setFlagForm] = useState<{ title: string; detail: string; severity: Severity } | null>(null);
   const [busy, setBusy] = useState(false);
-  // Some lenders confirm funding by phone, so the status check never sees an email. This records it by hand.
-  const [fundedOn, setFundedOn] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftTarget | null>(null);
   const [openFlag, setOpenFlag] = useState<string | null>(null);
   // The control for adding a project sits beside the page tabs, which belong to the page above.
@@ -175,23 +173,6 @@ export default function DrawOverview() {
         .map((w) => ({ ...w, draw_cycle_id: data.id }));
       if (rows.length) await save(db.from("draw_waivers").insert(rows));
       setCycleId(data.id);
-    }
-    await load();
-    setBusy(false);
-  };
-
-  const confirmFunded = async () => {
-    if (!cycle || !fundedOn) return;
-    setBusy(true);
-    const dates = { ...(cycle.stage_dates ?? {}), funded: fundedOn };
-    for (const k of ["amy", "approval", "bank"] as const) if (!dates[k]) dates[k] = fundedOn;
-    const checklist = (cycle.checklist ?? []).map((i) => /^funding confirmed/i.test(i.label) ? { ...i, done: true, note: "Confirmed by phone" } : i);
-    const { error } = await db.from("draw_cycles").update({ stage: "funded", stage_dates: dates, checklist }).eq("id", cycle.id);
-    if (error) toast.error("Could not record the funding.");
-    else {
-      await db.from("draw_history").update({ status: "Approved" }).eq("project_id", cycle.project_id).eq("draw_number", cycle.draw_number).eq("status", "Submitted");
-      toast.success(`Draw ${cycle.draw_number} marked funded.`);
-      setFundedOn(null);
     }
     await load();
     setBusy(false);
@@ -375,15 +356,6 @@ export default function DrawOverview() {
                 );
               })}
             </ol>
-            {canEdit && cycle.stage !== "funded" && (fundedOn === null
-              ? <Button variant="outline" size="sm" className="rounded-full" disabled={busy} onClick={() => setFundedOn(today())}>Confirm funded</Button>
-              : (
-                <span className="inline-flex items-center gap-2">
-                  <Input type="date" aria-label="Date funded" className="h-8 w-40" value={fundedOn} max={today()} onChange={(e) => setFundedOn(e.target.value)} />
-                  <Button size="sm" disabled={busy || !fundedOn} onClick={confirmFunded}>Mark funded</Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setFundedOn(null)}>Cancel</Button>
-                </span>
-              ))}
             {canEdit && <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground hover:text-foreground" disabled={busy} onClick={startNextDraw}><Plus className="mr-1 h-4 w-4" />Draw {history[0].draw_number + 1}</Button>}
           </div>
 
