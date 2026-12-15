@@ -96,3 +96,14 @@ describe("owner change order packets", () => {
     expect(isBackupCo("Marriott Change order 73- Lobby Sprinkler Lines Move.pdf")).toBe(false);
   });
 });
+
+describe("isBackupCo with short CO names", () => {
+  it("treats 'Marriott CO 58- Venvidici CO 30-...' as a vendor backup", () => {
+    expect(isBackupCo("Marriott CO 58- Venvidici CO 30-Historic Lobby vestibule HVAC unit.pdf")).toBe(true);
+    expect(isBackupCo("Marriott CO 59- Expert CO 5-MIsc Carpentry Tickets.pdf")).toBe(true);
+  });
+  it("keeps the owner-level document", () => {
+    expect(isBackupCo("Marriott CO 58- Historic Lobby vestibule HVAC unit.pdf")).toBe(false);
+    expect(isBackupCo("Marriott CO 60- 3 compartment sink and grease trap.pdf")).toBe(false);
+  });
+});

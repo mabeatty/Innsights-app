@@ -111,4 +111,4 @@ export const addedNote = (via: "email" | "drive", detail?: string | null) =>
 
 /** "Marriott Change order 71- Carrier CO 3-Carrier Tax.pdf": a vendor's own change order inside an owner change order packet.
  *  The owner-level document already carries the cost, so the backup isn't added as a second row. */
-export const isBackupCo = (fileName: string) => /change[\s_-]*order\s*\d+\s*-\s*.*?\bCO\s*\d+/i.test(fileName);
+export const isBackupCo = (fileName: string) => /(?:change[\s_-]*order|\bCO)\s*\d+\s*-\s*.*?\bCO\s*#?\d+/i.test(fileName);
