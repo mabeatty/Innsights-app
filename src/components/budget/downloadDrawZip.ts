@@ -182,43 +182,12 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
     }
   }
 
-  // The package emailed to the lender for this draw is the best source for older draws whose invoices were never
-  // attached in Innsights: take its invoice and waiver PDFs as sent.
   const waiverFolder = zip.folder("Lien Waivers")!;
   const waiverNames = new Set<string>();
-  let bankFiles = 0;
-  try {
-    const { data: bank } = await supabase.functions.invoke("draw-package-waivers", {
-      body: { project_id: draw.project_id, draw_number: draw.draw_number, kind: "bank" },
-    });
-    for (const f of bank?.files ?? []) {
-      const blob = await fetchAsBlob(f.url);
-      if (!blob) continue;
-      if (f.folder === "Lien Waivers") { waiverFolder.file(f.name, blob); waiverNames.add(f.name.toLowerCase()); }
-      else invoiceFolder.file(uniqueName(f.name), blob);
-      bankFiles++;
-    }
-  } catch (e) {
-    console.error("Bank package for closed draw failed", e);
-  }
+  const bankFiles = 0;
 
-  // Invoices that were never attached in Innsights (older draws were imported from the lender spreadsheet):
-  // the server finds each one in Drive by vendor name and amount.
-  let driveInvoiceCount = 0;
-  let unmatchedInvoices: string[] = [];
-  if (bankFiles - waiverNames.size === 0) try {
-    const { data: found, error: findErr } = await supabase.functions.invoke("draw-package-waivers", {
-      body: { project_id: draw.project_id, draw_number: draw.draw_number, kind: "invoices" },
-    });
-    if (findErr || found?.error) throw findErr ?? new Error(found.error);
-    for (const f of found?.files ?? []) {
-      const blob = await fetchAsBlob(f.url);
-      if (blob) { invoiceFolder.file(uniqueName(f.name), blob); driveInvoiceCount++; } else unmatchedInvoices.push(String(f.claimant ?? f.name));
-    }
-    unmatchedInvoices = [...unmatchedInvoices, ...(found?.missing ?? [])];
-  } catch (e) {
-    console.error("Drive invoices for closed draw failed", e);
-  }
+  const driveInvoiceCount = 0;
+  const unmatchedInvoices: string[] = (txns ?? []).filter((t: any) => !t.invoice_id && t.transaction_type === "Vendor Invoice").map((t: any) => `${t.payee}  $${Number(t.amount).toFixed(2)}`);
 
   // Lien waivers recorded on this draw's waiver list. They live in Drive and mailboxes, so the server copies them out.
   let waiverCount = 0;
