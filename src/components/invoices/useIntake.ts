@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { splitPayload, type SplitLine } from "./DivisionSplit";
+import { codingHint, type HistoryRow } from "./codingHistory";
 
 const db = supabase as any;
 
@@ -45,7 +46,7 @@ export const savedLines = (i: { lines: IntakeItem["lines"] }): SplitLine[] =>
 const words = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).join(" ");
 
 /** New bills found in email and Drive that aren't in Innsights yet, and what can be done with them. */
-export function useIntake(enabled: boolean, onChanged: () => void) {
+export function useIntake(enabled: boolean, onChanged: () => void, history: HistoryRow[] = []) {
   const [status, setStatus] = useState<IntakeStatus | null>(null);
   const [items, setItems] = useState<IntakeItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -146,12 +147,16 @@ export function useIntake(enabled: boolean, onChanged: () => void) {
       .catch(() => { /* the division is chosen by hand */ })
       .finally(() => setReading((r) => ({ ...r, [i.id]: false })));
   };
-  /** The division lines for an item: what was typed, else what was read for this project, else the division the vendor usually bills to. */
+  const hintFor = (i: IntakeItem) => codingHint(history, projectFor(i), i.vendor, i.amount, i.invoice_number);
+  /** The division lines for an item: what was typed, a sure match from past draws, what was read for this project, any past match, then the division the vendor usually bills to. */
   const linesFor = (i: IntakeItem): SplitLine[] => {
     if (edited[i.id]) return edited[i.id];
     const project = projectFor(i);
+    const hint = hintFor(i);
+    if (hint?.strong && hint.lines.length) return hint.lines;
     const found = read[i.id]?.project === project ? read[i.id].lines : i.lines && i.lines_project_id === project ? savedLines(i) : [];
     if (found.length) return found;
+    if (hint) return hint.lines; // mixed history stays blank for the user to choose
     const guess = usual[words(i.vendor)];
     return guess && i.amount != null ? [{ number: guess, amount: Number(i.amount) }] : [];
   };
@@ -160,7 +165,7 @@ export function useIntake(enabled: boolean, onChanged: () => void) {
   const add = (i: IntakeItem) => run({ action: "add", id: i.id, project_id: projectFor(i), lines: splitPayload(linesFor(i)) });
   const dismiss = (i: IntakeItem) => run({ action: "dismiss", id: i.id });
 
-  return { status, items, busy, run, connect, openPdf, projectFor, choose, linesFor, setLines, isReading, add, dismiss };
+  return { status, items, busy, run, connect, openPdf, projectFor, choose, linesFor, hintFor, setLines, isReading, add, dismiss };
 }
 
 export type Intake = ReturnType<typeof useIntake>;

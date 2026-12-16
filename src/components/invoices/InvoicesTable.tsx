@@ -10,6 +10,7 @@ import { format } from "date-fns";
 import { Invoice, formatCurrency } from "./types";
 import { useIntake, assignLines, savedLines } from "./useIntake";
 import DivisionSplit, { splitReady, type SplitLine } from "./DivisionSplit";
+import { codingHint, useCodingHistory, type CodingHint } from "./codingHistory";
 import { toast } from "sonner";
 import InboxMenu from "./InboxMenu";
 import { computeLienWaiverStatus, lienWaiverStatusBadgeClasses, lienWaiverStatusLabel, LienWaiverStatus } from "./LienWaiverPanel";
@@ -59,8 +60,10 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
 
   const canUpload = accessLevel !== "view" && !isConsultant;
 
+  const history = useCodingHistory(projectId);
+
   // New bills from email and Drive sit at the top of the same list until they are added to a project.
-  const intake = useIntake(!projectId && canUpload, () => load());
+  const intake = useIntake(!projectId && canUpload, () => load(), history);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,6 +160,14 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     }
   };
 
+  // What an invoice not yet on a project starts with: typed lines, a sure match from past draws, the document read, then any past match.
+  const hintFor = (i: Invoice) => codingHint(history, moving[i.id] ?? i.project_id, i.vendor_name, i.amount, i.invoice_number);
+  const startLines = (i: Invoice, hint: CodingHint | null): SplitLine[] => {
+    if (placing[i.id]) return placing[i.id];
+    if (hint?.strong && hint.lines.length) return hint.lines;
+    return suggested[i.id]?.length ? suggested[i.id] : hint?.lines ?? [];
+  };
+
   const incoming = useMemo(() => {
     return intake.items.filter((i) => projectFilter === "all" || intake.projectFor(i) === projectFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -216,6 +227,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 </TableCell>
                 <TableCell className="py-1.5">
                   <DivisionSplit lines={intake.linesFor(i)} onChange={(l) => intake.setLines(i, l)} billed={i.amount} reading={intake.isReading(i)} disabled={intake.busy} />
+                  <PastCoding hint={intake.hintFor(i)} />
                 </TableCell>
                 <TableCell />
                 <TableCell className="whitespace-nowrap py-1.5 text-right">
@@ -253,8 +265,11 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 )}
                 <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
                   {unrouted.has(i.id) && canUpload
-                    ? <DivisionSplit lines={placing[i.id] ?? suggested[i.id] ?? []} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
-                        billed={i.amount} saveLabel="Add to project" onSave={() => placeLines(i, placing[i.id] ?? suggested[i.id] ?? [])} />
+                    ? <>
+                        <DivisionSplit lines={startLines(i, hintFor(i))} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
+                          billed={i.amount} saveLabel="Add to project" onSave={() => placeLines(i, startLines(i, hintFor(i)))} />
+                        <PastCoding hint={hintFor(i)} />
+                      </>
                     : <span className="block max-w-[170px] truncate" title={i.budget_line_item ?? ""}>{i.budget_line_item || "—"}</span>}
                 </TableCell>
                 <TableCell>
@@ -274,6 +289,17 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
       <UploadInvoiceModal open={uploadOpen} onOpenChange={setUploadOpen} defaultProjectId={projectId} onCreated={load} />
       <BatchUploadModal open={batchOpen} onOpenChange={setBatchOpen} defaultProjectId={projectId} onCreated={load} />
       <InvoiceDetailDialog invoiceId={selectedId} onClose={() => setSelectedId(null)} onChange={load} />
+    </div>
+  );
+}
+
+/** Where the suggested division came from, and a warning when the invoice number is already on a draw. */
+function PastCoding({ hint }: { hint: CodingHint | null }) {
+  if (!hint) return null;
+  return (
+    <div className="mt-0.5 max-w-[170px] px-3 text-[10px] leading-tight">
+      <span className="block truncate text-muted-foreground" title={hint.note}>{hint.note}</span>
+      {hint.repeat && <span className="block truncate text-amber-700 dark:text-amber-400" title={hint.repeat}>{hint.repeat}</span>}
     </div>
   );
 }
