@@ -126,6 +126,10 @@ function groupDrawState(g: TransactionGroup): DrawState {
 
 interface DrawControl { state: boolean | "indeterminate"; onChange: (include: boolean) => void; disabled: boolean }
 
+/** The draw list only cares whether an invoice is approved yet: anything still moving through intake or approval reads as Pending. */
+const drawListStatus = (status: string) =>
+  ["Approved", "Paid", "Rejected", "Partially Approved", "Deferred"].includes(status) ? status : "Pending";
+
 export default function TransactionsTab({ projectId, onTransactionsChange, draws, onDrawsRefresh }: Props) {
   const [transactions, setTransactions] = useState<BudgetTransaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -744,7 +748,7 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
           <td className="px-3 py-2 text-right">{fmtDecimal(g.totalNet)}</td>
           <td className="px-3 py-2">
             {g.invoiceStatus ? (
-              <span className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-medium", statusBadgeClasses(g.invoiceStatus))}>{g.invoiceStatus}</span>
+              <span className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-medium", statusBadgeClasses(drawListStatus(g.invoiceStatus)))}>{drawListStatus(g.invoiceStatus)}</span>
             ) : (
               <span className={cn(
                 "inline-block rounded-full px-2 py-0.5 text-xs font-medium",
