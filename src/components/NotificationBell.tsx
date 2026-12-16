@@ -24,7 +24,7 @@ const ALERT_TYPE_ICONS: Record<string, typeof AlertTriangle> = {
 // URL scheme. Falls back to the project's Summary tab for any alert_type
 // not explicitly mapped, rather than not navigating at all.
 const ALERT_TYPE_ROUTES: Record<string, { tab: string; subtab?: string }> = {
-  contract_over_budget: { tab: "accounting", subtab: "contracts" },
+  contract_over_budget: { tab: "procurement", subtab: "contracts" },
   line_item_over_budget: { tab: "accounting", subtab: "project-accounting" },
   spend_threshold: { tab: "accounting", subtab: "project-accounting" },
   no_draw_activity: { tab: "accounting", subtab: "project-accounting" },

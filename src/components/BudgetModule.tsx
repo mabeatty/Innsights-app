@@ -1,3 +1,4 @@
+import type React from "react";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,9 +13,12 @@ interface Props {
   projectName: string;
   projectInfo?: any;
   activeTab: "executive-summary" | "project-accounting";
+  subTab?: string;
+  onSubTabChange?: (value: string) => void;
+  extraTabs?: { value: string; label: string; content: React.ReactNode }[];
 }
 
-export default function BudgetModule({ projectId, projectName, projectInfo, activeTab }: Props) {
+export default function BudgetModule({ projectId, projectName, projectInfo, activeTab, subTab, onSubTabChange, extraTabs }: Props) {
   const [rows, setRows] = useState<BudgetRow[]>([]);
   const [transactions, setTransactions] = useState<BudgetTransaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,6 +121,9 @@ export default function BudgetModule({ projectId, projectName, projectInfo, acti
       projectId={projectId}
       projectName={projectName}
       projectInfo={projectInfo}
+      subTab={subTab}
+      onSubTabChange={onSubTabChange}
+      extraTabs={extraTabs}
       budgetRows={rows}
       transactions={transactions}
       materialsStored={materialsStored}

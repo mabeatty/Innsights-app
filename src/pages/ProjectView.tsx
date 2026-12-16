@@ -21,14 +21,13 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { MoreVertical, Info, FolderOpen, CalendarDays, ClipboardList, Landmark, ArrowLeft, Receipt, BarChart3, NotebookPen, ListTodo, FileSignature, ClipboardCheck, Clock } from "lucide-react";
+import { MoreVertical, Info, FolderOpen, CalendarDays, ClipboardList, ArrowLeft, Receipt, BarChart3, NotebookPen, ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
 import { ProjectInfoSummary } from "@/components/ProjectInfoSummary";
 import { useAlerts } from "@/hooks/useAlerts";
 import { AlertBanner } from "@/components/AlertBanner";
 import { ProjectInfoForm } from "@/components/ProjectInfoForm";
 import ProjectDocuments from "@/components/ProjectDocuments";
-import ContractsModule from "@/components/ContractsModule";
 import BudgetModule from "@/components/BudgetModule";
 import ScheduleModule from "@/components/ScheduleModule";
 import CapitalPlanningModule from "@/components/CapitalPlanningModule";
@@ -67,6 +66,9 @@ export default function ProjectView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") || "executive-summary";
   const activeSubTab = searchParams.get("subtab") || "project-accounting";
+  // One row of accounting tabs: the draw tabs, then Cash Planning and AP Aging. Older links ("project-accounting") land on G702.
+  const ACCOUNTING_TABS = ["g702", "g703", "transactions", "change-orders", "draw-history", "capital", "ap-aging"];
+  const accountingSub = ACCOUNTING_TABS.includes(activeSubTab) ? activeSubTab : "g702";
   const setActiveTab = (tab: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -83,6 +85,12 @@ export default function ProjectView() {
       return next;
     });
   };
+  // Contracts moved to Procurement; an old link to it follows.
+  useEffect(() => {
+    if (activeTab === "accounting" && activeSubTab === "contracts") {
+      setSearchParams((prev) => { const n = new URLSearchParams(prev); n.set("tab", "procurement"); n.set("subtab", "contracts"); return n; }, { replace: true });
+    }
+  }, [activeTab, activeSubTab, setSearchParams]);
   const [project, setProject] = useState<Project | null>(null);
   const combinedBrandName = project
     ? project.secondary_brand?.name
@@ -288,40 +296,16 @@ export default function ProjectView() {
         </TabsContent>
 
         <TabsContent value="accounting">
-          <Tabs value={activeSubTab} onValueChange={setActiveSubTab}>
-            <TabsList>
-              <TabsTrigger value="project-accounting" className="gap-1.5">
-                <Receipt className="h-3.5 w-3.5" /> Draws
-              </TabsTrigger>
-              <TabsTrigger value="contracts" className="gap-1.5">
-                <FileSignature className="h-3.5 w-3.5" /> Contracts
-              </TabsTrigger>
-              <TabsTrigger value="capital" className="gap-1.5">
-                <Landmark className="h-3.5 w-3.5" /> Cash Planning
-              </TabsTrigger>
-              <TabsTrigger value="ap-aging" className="gap-1.5">
-                <Clock className="h-3.5 w-3.5" /> AP Aging
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="project-accounting">
-              <AlertBanner alerts={complianceAlerts} onDismiss={dismissAlert} />
-              <BudgetModule projectId={id!} projectName={project.name} projectInfo={projectInfo} activeTab="project-accounting" />
-            </TabsContent>
-
-            <TabsContent value="contracts">
-              <ContractsModule projectId={id!} projectName={project.name} />
-            </TabsContent>
-
-            <TabsContent value="capital">
-              <AlertBanner alerts={capitalAlerts} onDismiss={dismissAlert} />
-              <CapitalPlanningModule projectId={id!} />
-            </TabsContent>
-
-            <TabsContent value="ap-aging">
-              <APAgingTab projectId={id!} />
-            </TabsContent>
-          </Tabs>
+          {accountingSub !== "capital" && accountingSub !== "ap-aging" && <AlertBanner alerts={complianceAlerts} onDismiss={dismissAlert} />}
+          {accountingSub === "capital" && <AlertBanner alerts={capitalAlerts} onDismiss={dismissAlert} />}
+          <BudgetModule
+            projectId={id!} projectName={project.name} projectInfo={projectInfo} activeTab="project-accounting"
+            subTab={accountingSub} onSubTabChange={setActiveSubTab}
+            extraTabs={[
+              { value: "capital", label: "Cash Planning", content: <CapitalPlanningModule projectId={id!} /> },
+              { value: "ap-aging", label: "AP Aging", content: <APAgingTab projectId={id!} /> },
+            ]}
+          />
         </TabsContent>
 
         <TabsContent value="documents">

@@ -1,5 +1,7 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Gavel, ClipboardList, Building2, Truck } from "lucide-react";
+import { Gavel, ClipboardList, Building2, Truck, FileSignature } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import ContractsModule from "@/components/ContractsModule";
 import TakeoffModule from "@/components/TakeoffModule";
 import RoomMatrixModule from "@/components/RoomMatrixModule";
 import VendorQuotesModule from "@/components/VendorQuotesModule";
@@ -15,11 +17,15 @@ interface ProcurementModuleProps {
 }
 
 export default function ProcurementModule({ projectId, projectName, brandId, secondaryBrandId, brandNames, projectType }: ProcurementModuleProps) {
+  const [params] = useSearchParams();
   return (
-    <Tabs defaultValue="bidding" className="mt-4">
+    <Tabs defaultValue={params.get("subtab") === "contracts" ? "contracts" : "bidding"} className="mt-4">
       <TabsList>
         <TabsTrigger value="bidding" className="gap-1.5">
           <Gavel className="h-3.5 w-3.5" /> Bidding
+        </TabsTrigger>
+        <TabsTrigger value="contracts" className="gap-1.5">
+          <FileSignature className="h-3.5 w-3.5" /> Contracts
         </TabsTrigger>
         <TabsTrigger value="deliveries" className="gap-1.5">
           <Truck className="h-3.5 w-3.5" /> Logistics
@@ -31,6 +37,9 @@ export default function ProcurementModule({ projectId, projectName, brandId, sec
           <ClipboardList className="h-3.5 w-3.5" /> FF&E Takeoff
         </TabsTrigger>
       </TabsList>
+      <TabsContent value="contracts">
+        <ContractsModule projectId={projectId} projectName={projectName} />
+      </TabsContent>
       <TabsContent value="bidding">
         <VendorQuotesModule projectId={projectId} projectType={projectType} />
       </TabsContent>

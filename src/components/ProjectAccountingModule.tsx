@@ -1,3 +1,4 @@
+import type React from "react";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,11 @@ interface Props {
   onTransactionsChange: (txns: BudgetTransaction[]) => void;
   onTransactionsReload: () => void;
   onBudgetReload: () => void;
+  /** The selected tab, when the page keeps it in the URL. */
+  subTab?: string;
+  onSubTabChange?: (value: string) => void;
+  /** More tabs for the same row (Cash Planning, AP Aging), so the accounting page has one level of tabs. */
+  extraTabs?: { value: string; label: string; content: React.ReactNode }[];
 }
 
 export default function ProjectAccountingModule({
@@ -47,6 +53,7 @@ export default function ProjectAccountingModule({
   periodStart, periodEnd, onPeriodChange,
   onMaterialsChange, onScheduledValueChange, onScheduledValueBlur,
   onTransactionsChange, onTransactionsReload, onBudgetReload,
+  subTab, onSubTabChange, extraTabs = [],
 }: Props) {
   const [draws, setDraws] = useState<DrawRecord[]>([]);
   const [closeDrawOpen, setCloseDrawOpen] = useState(false);
@@ -240,7 +247,7 @@ export default function ProjectAccountingModule({
   return (
     <div className="pt-2">
       {/* Sub-tabs, with the draw action on the same row */}
-      <Tabs defaultValue="g702">
+      <Tabs {...(subTab !== undefined ? { value: subTab, onValueChange: onSubTabChange } : { defaultValue: "g702" })}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList>
             <TabsTrigger value="g702">G702</TabsTrigger>
@@ -248,14 +255,15 @@ export default function ProjectAccountingModule({
             <TabsTrigger value="transactions">Transactions</TabsTrigger>
             <TabsTrigger value="change-orders">Change Orders</TabsTrigger>
             <TabsTrigger value="draw-history">Draw History</TabsTrigger>
+            {extraTabs.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
           </TabsList>
-          <Button size="sm" variant="secondary" className="h-9 gap-1.5 rounded-full px-4 bg-blue-100 text-blue-900 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50" onClick={() => {
+          {!extraTabs.some((t) => t.value === subTab) && <Button size="sm" variant="secondary" className="h-9 gap-1.5 rounded-full px-4 bg-blue-100 text-blue-900 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50" onClick={() => {
             const now = new Date();
             setDrawMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
             setCloseDrawOpen(true);
           }}>
             <Lock className="h-3.5 w-3.5" /> Close Draw #{nextDrawNumber}
-          </Button>
+          </Button>}
         </div>
 
         <TabsContent value="g702">
@@ -298,6 +306,7 @@ export default function ProjectAccountingModule({
         <TabsContent value="draw-history">
           <DrawHistoryTab projectId={projectId} projectName={projectName} draws={draws} onRefresh={() => { loadDraws(); onTransactionsReload(); }} />
         </TabsContent>
+        {extraTabs.map((t) => <TabsContent key={t.value} value={t.value}>{t.content}</TabsContent>)}
       </Tabs>
 
       {/* Close Draw Dialog */}
