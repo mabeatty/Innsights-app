@@ -33,6 +33,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const [unrouted, setUnrouted] = useState<Set<string>>(new Set()); // added invoices that have no division line yet
   const [suggested, setSuggested] = useState<Record<string, SplitLine[]>>({}); // lines read from their documents
   const [placing, setPlacing] = useState<Record<string, SplitLine[]>>({}); // lines being edited
+  const [moving, setMoving] = useState<Record<string, string>>({}); // project picked for an invoice not yet on one
+  const [hasSteps, setHasSteps] = useState<Set<string>>(new Set()); // approval steps already exist, so the project is fixed
   const [lienWaiverStatusByInvoice, setLienWaiverStatusByInvoice] = useState<Record<string, LienWaiverStatus>>({});
   const [projects, setProjects] = useState<{ id: string; name: string; hotel_name: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,13 +81,16 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     }
     setOnProject(listed);
 
-    const waiting = invs.filter((i) => /^pending/i.test(i.status) && i.source !== "manual").map((i) => i.id);
+    // Anything still open with no division line can be placed from here, however it was added.
+    const waiting = invs.filter((i) => /^(pending|in approval)/i.test(i.status)).map((i) => i.id);
     if (waiting.length) {
       const { data: lines } = await supabase.from("budget_transactions").select("invoice_id").in("invoice_id", waiting);
       const routed = new Set((lines ?? []).map((l: any) => l.invoice_id));
       const missing = waiting.filter((id) => !routed.has(id));
       setUnrouted(new Set(missing));
       if (missing.length) {
+        const { data: steps } = await supabase.from("invoice_approvals").select("invoice_id").in("invoice_id", missing);
+        setHasSteps(new Set((steps ?? []).map((a: any) => a.invoice_id)));
         const { data: items } = await (supabase as any).from("intake_items").select("invoice_id, lines").in("invoice_id", missing).not("lines", "is", null);
         setSuggested(Object.fromEntries((items ?? []).map((t: any) => [t.invoice_id, savedLines(t)])));
       }
@@ -122,13 +127,33 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     });
   }, [invoices, onProject, projectFilter]);
 
-  const placeLines = async (invoiceId: string, lines: SplitLine[]) => {
+  const placeLines = async (invoice: Invoice, lines: SplitLine[]) => {
+    const project = moving[invoice.id];
+    const moved = !!project && project !== invoice.project_id && !hasSteps.has(invoice.id);
+    // The server only places invoices marked pending, so one already out for approval is marked pending while it is placed.
+    const reopened = /^in approval/i.test(invoice.status);
+    const change = { ...(moved ? { project_id: project } : {}), ...(reopened ? { status: "Pending — Needs Review" } : {}) };
+    const before = { ...(moved ? { project_id: invoice.project_id } : {}), ...(reopened ? { status: invoice.status } : {}) };
     try {
-      await assignLines(invoiceId, lines);
-      toast.success("Placed on its division lines.");
+      if (moved || reopened) {
+        const { error } = await supabase.from("invoices").update(change).eq("id", invoice.id);
+        if (error) throw error;
+      }
+      try {
+        await assignLines(invoice.id, lines);
+      } catch (e) {
+        if (moved || reopened) await supabase.from("invoices").update(before).eq("id", invoice.id);
+        throw e;
+      }
+      if (reopened) {
+        const { error } = await supabase.from("invoices").update({ status: invoice.status }).eq("id", invoice.id);
+        if (error) throw error;
+      }
+      toast.success("Added to the project's Transactions tab.");
       load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That didn't work.");
+      load();
     }
   };
 
@@ -216,11 +241,20 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 <TableCell className="max-w-[140px] truncate text-xs" title={i.invoice_number ?? ""}>{i.invoice_number || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
-                {!hideProjectColumn && <TableCell className="text-xs">{i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}</TableCell>}
+                {!hideProjectColumn && (
+                  <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
+                    {unrouted.has(i.id) && !hasSteps.has(i.id) && canUpload ? (
+                      <Select value={moving[i.id] ?? i.project_id ?? ""} onValueChange={(v) => setMoving((m) => ({ ...m, [i.id]: v }))}>
+                        <SelectTrigger aria-label="Project" className="h-7 w-[150px] rounded-full border-0 bg-foreground/[0.05] px-3 text-xs shadow-none"><SelectValue placeholder="Choose project…" /></SelectTrigger>
+                        <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectLabel(p.name, p.hotel_name)}</SelectItem>)}</SelectContent>
+                      </Select>
+                    ) : i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}
+                  </TableCell>
+                )}
                 <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>
                   {unrouted.has(i.id) && canUpload
                     ? <DivisionSplit lines={placing[i.id] ?? suggested[i.id] ?? []} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
-                        billed={i.amount} saveLabel="Place on draw" onSave={() => placeLines(i.id, placing[i.id] ?? suggested[i.id] ?? [])} />
+                        billed={i.amount} saveLabel="Add to project" onSave={() => placeLines(i, placing[i.id] ?? suggested[i.id] ?? [])} />
                     : <span className="block max-w-[170px] truncate" title={i.budget_line_item ?? ""}>{i.budget_line_item || "—"}</span>}
                 </TableCell>
                 <TableCell>
