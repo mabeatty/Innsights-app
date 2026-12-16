@@ -158,6 +158,22 @@ Deno.serve(async (req) => {
       const unmatched: string[] = [];
       const usedIds = new Set<string>();
       const usedNames = new Set<string>();
+      // The assembled "Draw N Invoices" PDF the lender receives, when one has been filed in Drive.
+      if (access) {
+        const re = new RegExp(`\\bDraw ${Number(draw_number)}\\b.*Invoices`, "i");
+        for (const f of await driveList(access, `name contains 'Draw ${Number(draw_number)}' and name contains 'Invoices' and mimeType = 'application/pdf' and trashed = false`)) {
+          if (!re.test(f.name) || usedIds.has(f.id) || Number(f.size ?? 0) > MAX_BYTES) continue;
+          try {
+            const bytes = new Uint8Array(await (await google(access, `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+            const name = safe(f.name);
+            usedNames.add(name.toLowerCase()); usedIds.add(f.id);
+            const path = `${project_id}/draw-packages/draw-${draw_number}/invoices/${name}`;
+            const up = await db.storage.from("invoices").upload(path, bytes, { contentType: "application/pdf", upsert: true });
+            const { data: signed } = up.error ? { data: null } : await db.storage.from("invoices").createSignedUrl(path, 3600);
+            if (signed?.signedUrl) out.push({ name, url: signed.signedUrl, claimant: null });
+          } catch { /* the per-vendor search below still runs */ }
+        }
+      }
       const todo = (txns ?? []).filter((t: any) => !t.invoice_id && t.transaction_type === "Vendor Invoice" && Number(t.amount) > 0);
       for (const t of todo) {
         const label = `${t.payee} $${money(Number(t.amount))}`;
