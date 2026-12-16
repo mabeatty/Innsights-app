@@ -63,6 +63,7 @@ export default function DrawHistoryTab({ projectId, projectName, draws, onRefres
       if (result.supportingDocCount > 0) msg += `, ${result.supportingDocCount} supporting doc${result.supportingDocCount === 1 ? "" : "s"}`;
       if (result.waiverCount > 0) msg += `, ${result.waiverCount} lien waiver${result.waiverCount === 1 ? "" : "s"}`;
       toast.success(msg);
+      if (result.unmatchedInvoiceCount > 0) toast.warning(`${result.unmatchedInvoiceCount} transaction${result.unmatchedInvoiceCount === 1 ? "" : "s"} had no invoice PDF; they are listed in Missing Documents.txt.`);
       if (result.missingWaiverCount === -1) toast.warning("The lien waivers couldn't be gathered, so the Lien Waivers folder is missing. Try again in a moment.");
       else if (result.missingWaiverCount > 0) toast.warning(`${result.missingWaiverCount} lien waiver${result.missingWaiverCount === 1 ? "" : "s"} on this draw's list couldn't be fetched.`);
       if (result.missingPdfCount > 0) {

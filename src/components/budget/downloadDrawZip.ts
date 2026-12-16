@@ -47,6 +47,7 @@ export interface DrawZipResult {
   fileName: string;
   aiaIncluded: boolean;
   waiverCount: number;
+  unmatchedInvoiceCount: number;
   /** Waivers on the list that couldn't be fetched; -1 when the lien waivers couldn't be gathered at all. */
   missingWaiverCount: number;
   invoiceCount: number;
@@ -181,6 +182,24 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
     }
   }
 
+  // Invoices that were never attached in Innsights (older draws were imported from the lender spreadsheet):
+  // the server finds each one in Drive by vendor name and amount.
+  let driveInvoiceCount = 0;
+  let unmatchedInvoices: string[] = [];
+  try {
+    const { data: found, error: findErr } = await supabase.functions.invoke("draw-package-waivers", {
+      body: { project_id: draw.project_id, draw_number: draw.draw_number, kind: "invoices" },
+    });
+    if (findErr || found?.error) throw findErr ?? new Error(found.error);
+    for (const f of found?.files ?? []) {
+      const blob = await fetchAsBlob(f.url);
+      if (blob) { invoiceFolder.file(uniqueName(f.name), blob); driveInvoiceCount++; } else unmatchedInvoices.push(String(f.claimant ?? f.name));
+    }
+    unmatchedInvoices = [...unmatchedInvoices, ...(found?.missing ?? [])];
+  } catch (e) {
+    console.error("Drive invoices for closed draw failed", e);
+  }
+
   // Lien waivers recorded on this draw's waiver list. They live in Drive and mailboxes, so the server copies them out.
   let waiverCount = 0;
   let missingWaiverCount = 0;
@@ -201,12 +220,11 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   }
 
   // Tell the lender (and us) what the package doesn't hold, instead of leaving them to guess.
-  const unlinked = (txns ?? []).filter((t: any) => !t.invoice_id && t.transaction_type === "Vendor Invoice");
-  if (unlinked.length > 0 || missingWaiverCount !== 0) {
+  if (unmatchedInvoices.length > 0 || missingWaiverCount !== 0) {
     const lines = [`Draw ${draw.draw_number} - items not in this package`, ""];
-    if (unlinked.length > 0) {
-      lines.push("Transactions with no invoice PDF attached in Innsights:");
-      for (const t of unlinked) lines.push(`  ${t.payee}  $${Number(t.amount).toFixed(2)}`);
+    if (unmatchedInvoices.length > 0) {
+      lines.push("Transactions with no invoice PDF found (not attached in Innsights, no Drive file matching vendor and amount):");
+      for (const u of unmatchedInvoices) lines.push(`  ${u}`);
       lines.push("");
     }
     if (missingWaiverCount > 0) lines.push(`${missingWaiverCount} lien waiver(s) on the draw's list could not be fetched.`);
@@ -227,5 +245,5 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  return { fileName, aiaIncluded, waiverCount, missingWaiverCount, invoiceCount: invoices?.length ?? 0, missingPdfCount, supportingDocCount };
+  return { fileName, aiaIncluded, waiverCount, missingWaiverCount, invoiceCount: (invoices?.length ?? 0) + driveInvoiceCount, unmatchedInvoiceCount: unmatchedInvoices.length, missingPdfCount, supportingDocCount };
 }

@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) =>
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const MAX_FILES = 60;
-const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 30 * 1024 * 1024;
 const db = createClient(URL_BASE, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 // Domain-wide delegation: with GOOGLE_SA_KEY (a Google service account key) set, Innsights acts for a mailbox directly
@@ -86,6 +86,20 @@ async function google(access: string, url: string) {
 }
 
 
+
+const STOP = new Set(["the", "inc", "llc", "cc", "expens", "expense", "construction", "draw", "application", "adjustment", "witness", "development", "team", "man"]);
+const money = (n: number) => Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (v: string) => v.replace(/\\/g, "").replace(/'/g, "");
+
+type DriveFile = { id: string; name: string; modifiedTime?: string; size?: string };
+async function driveList(access: string, q: string): Promise<DriveFile[]> {
+  const url = "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({
+    q, corpora: "allDrives", includeItemsFromAllDrives: "true", supportsAllDrives: "true",
+    fields: "files(id,name,modifiedTime,size)", pageSize: "20",
+  });
+  try { return (await (await google(access, url)).json()).files ?? []; } catch { return []; }
+}
+
 const safe = (s: string) => s.replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "waiver.pdf";
 
 async function staff(req: Request) {
@@ -109,7 +123,7 @@ Deno.serve(async (req) => {
   try {
     const who = await staff(req);
     if (!who) return json({ error: "Not allowed" }, 401);
-    const { project_id, draw_number } = await req.json();
+    const { project_id, draw_number, kind } = await req.json();
     const { data: project } = await db.from("projects").select("id").eq("id", project_id).eq("organization_id", who.org).maybeSingle();
     if (!project) return json({ error: "Project not found" }, 404);
 
@@ -132,13 +146,64 @@ Deno.serve(async (req) => {
       return null;
     };
 
+
+    if (kind === "invoices") {
+      // Draw transactions with no invoice attached: find the invoice PDF in Drive by vendor name AND amount.
+      const { data: draw } = await db.from("draw_history").select("id").eq("project_id", project_id).eq("draw_number", draw_number).maybeSingle();
+      const { data: txns } = draw
+        ? await db.from("budget_transactions").select("payee, amount, invoice_id, transaction_type").eq("draw_id", draw.id)
+        : { data: [] as any[] };
+      const access = await anyToken();
+      const out: { name: string; url: string; claimant: string | null }[] = [];
+      const unmatched: string[] = [];
+      const usedIds = new Set<string>();
+      const usedNames = new Set<string>();
+      const todo = (txns ?? []).filter((t: any) => !t.invoice_id && t.transaction_type === "Vendor Invoice" && Number(t.amount) > 0);
+      for (const t of todo) {
+        const label = `${t.payee} $${money(Number(t.amount))}`;
+        const tokens = String(t.payee).toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+        if (!access || tokens.length === 0) { unmatched.push(label); continue; }
+        let hit: DriveFile | null = null;
+        for (const tok of tokens.slice(0, 2)) {
+          const found = (await driveList(access, `name contains '${esc(tok)}' and fullText contains '${money(Number(t.amount))}' and mimeType = 'application/pdf' and trashed = false`))
+            .filter((f) => !/AIA-G702|G702_DRAW/i.test(f.name) && !usedIds.has(f.id));
+          if (found.length) { hit = found.sort((a, b) => String(b.modifiedTime).localeCompare(String(a.modifiedTime)))[0]; break; }
+        }
+        if (!hit || Number(hit.size ?? 0) > MAX_BYTES) { unmatched.push(label); continue; }
+        try {
+          const bytes = new Uint8Array(await (await google(access, `https://www.googleapis.com/drive/v3/files/${hit.id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+          let name = safe(hit.name);
+          for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = safe(hit.name).replace(/(\.[^.]*)?$/, ` (${n})$1`);
+          usedNames.add(name.toLowerCase()); usedIds.add(hit.id);
+          const path = `${project_id}/draw-packages/draw-${draw_number}/invoices/${name}`;
+          const up = await db.storage.from("invoices").upload(path, bytes, { contentType: "application/pdf", upsert: true });
+          if (up.error) { unmatched.push(label); continue; }
+          const { data: signed } = await db.storage.from("invoices").createSignedUrl(path, 3600);
+          if (!signed?.signedUrl) { unmatched.push(label); continue; }
+          out.push({ name, url: signed.signedUrl, claimant: t.payee });
+        } catch { unmatched.push(label); }
+      }
+      return json({ files: out, missing: unmatched });
+    }
+
     const files: { name: string; url: string; claimant: string | null; type: string | null }[] = [];
     const missing: string[] = [];
     const used = new Set<string>();
     const seen = new Set<string>();
+    const known = new Set<string>((docs ?? []).map((d: any) => String(d.external_id ?? d.id).split("#")[0].replace(/^drive:/, "")));
+
+    // Waivers filed in Drive under this draw's name that were never recorded against it.
+    if (docs && (await anyToken())) {
+      const access = (await anyToken())!;
+      for (const f of await driveList(access, `name contains 'Draw ${Number(draw_number)}' and name contains 'Waiver' and trashed = false`)) {
+        if (!new RegExp(`\\bDraw ${Number(draw_number)}\\b`, "i").test(f.name) || known.has(f.id)) continue;
+        known.add(f.id);
+        (docs as any[]).push({ id: f.id, external_id: `drive:${f.id}`, file_name: f.name, link: null, claimant: null, waiver_type: null });
+      }
+    }
     for (const d of docs ?? []) {
       // One PDF often covers several claimants and is recorded once per claimant; include it once.
-      const key = String(d.external_id ?? d.id).split("#")[0];
+      const key = String(d.external_id ?? d.id).split("#")[0].replace(/^drive:/, "");
       if (seen.has(key)) continue;
       seen.add(key);
       try {
