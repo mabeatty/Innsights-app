@@ -200,6 +200,20 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
     missingWaiverCount = -1; // couldn't ask at all
   }
 
+  // Tell the lender (and us) what the package doesn't hold, instead of leaving them to guess.
+  const unlinked = (txns ?? []).filter((t: any) => !t.invoice_id && t.transaction_type === "Vendor Invoice");
+  if (unlinked.length > 0 || missingWaiverCount !== 0) {
+    const lines = [`Draw ${draw.draw_number} - items not in this package`, ""];
+    if (unlinked.length > 0) {
+      lines.push("Transactions with no invoice PDF attached in Innsights:");
+      for (const t of unlinked) lines.push(`  ${t.payee}  $${Number(t.amount).toFixed(2)}`);
+      lines.push("");
+    }
+    if (missingWaiverCount > 0) lines.push(`${missingWaiverCount} lien waiver(s) on the draw's list could not be fetched.`);
+    if (missingWaiverCount === -1) lines.push("Lien waivers could not be gathered.");
+    zip.file("Missing Documents.txt", lines.join("\n"));
+  }
+
   const monthLabel = draw.draw_month ? draw.draw_month.slice(0, 7) : "unknown-month";
   const fileName = safeName(`${projectName} - Draw ${draw.draw_number} (${monthLabel})`) + ".zip";
   const blob = await zip.generateAsync({ type: "blob" });

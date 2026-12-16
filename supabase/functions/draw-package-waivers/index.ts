@@ -135,7 +135,12 @@ Deno.serve(async (req) => {
     const files: { name: string; url: string; claimant: string | null; type: string | null }[] = [];
     const missing: string[] = [];
     const used = new Set<string>();
+    const seen = new Set<string>();
     for (const d of docs ?? []) {
+      // One PDF often covers several claimants and is recorded once per claimant; include it once.
+      const key = String(d.external_id ?? d.id).split("#")[0];
+      if (seen.has(key)) continue;
+      seen.add(key);
       try {
         let bytes: Uint8Array | null = null;
         const ext = String(d.external_id ?? "");
