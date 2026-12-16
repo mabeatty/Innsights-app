@@ -275,12 +275,6 @@ export default function ProjectView() {
           <TabsTrigger value="reports" className="gap-1.5">
             <NotebookPen className="h-3.5 w-3.5" /> Reports
           </TabsTrigger>
-          <TabsTrigger value="tasks" className="gap-1.5">
-            <ListTodo className="h-3.5 w-3.5" /> Tasks
-          </TabsTrigger>
-          <TabsTrigger value="notes" className="gap-1.5">
-            <NotebookPen className="h-3.5 w-3.5" /> Notes
-          </TabsTrigger>
           <TabsTrigger value="documents" className="gap-1.5">
             <FolderOpen className="h-3.5 w-3.5" /> Resources
           </TabsTrigger>

@@ -235,26 +235,24 @@ export default function ProjectAccountingModule({
 
   return (
     <div className="pt-2">
-      {/* Top bar */}
-      <div className="flex items-center justify-end gap-2 mb-1">
-        <Button size="sm" variant="secondary" className="gap-1.5 bg-blue-100 text-blue-900 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50" onClick={() => {
-          const now = new Date();
-          setDrawMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
-          setCloseDrawOpen(true);
-        }}>
-          <Lock className="h-3.5 w-3.5" /> Close Draw #{nextDrawNumber}
-        </Button>
-      </div>
-
-      {/* Sub-tabs */}
+      {/* Sub-tabs, with the draw action on the same row */}
       <Tabs defaultValue="g702">
-        <TabsList>
-          <TabsTrigger value="g702">G702</TabsTrigger>
-          <TabsTrigger value="g703">G703</TabsTrigger>
-          <TabsTrigger value="transactions">Transactions</TabsTrigger>
-          <TabsTrigger value="change-orders">Change Orders</TabsTrigger>
-          <TabsTrigger value="draw-history">Draw History</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="g702">G702</TabsTrigger>
+            <TabsTrigger value="g703">G703</TabsTrigger>
+            <TabsTrigger value="transactions">Transactions</TabsTrigger>
+            <TabsTrigger value="change-orders">Change Orders</TabsTrigger>
+            <TabsTrigger value="draw-history">Draw History</TabsTrigger>
+          </TabsList>
+          <Button size="sm" variant="secondary" className="h-9 gap-1.5 rounded-full px-4 bg-blue-100 text-blue-900 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50" onClick={() => {
+            const now = new Date();
+            setDrawMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+            setCloseDrawOpen(true);
+          }}>
+            <Lock className="h-3.5 w-3.5" /> Close Draw #{nextDrawNumber}
+          </Button>
+        </div>
 
         <TabsContent value="g702">
           <G702Tab
