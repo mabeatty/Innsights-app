@@ -21,7 +21,32 @@ const BUDGET_MS = 60_000;
 const MAIL_QUERY = 'has:attachment filename:pdf newer_than:365d (subject:"check register" OR subject:"payment register" OR filename:register OR filename:batch)';
 const FILE_NAME = /register|batch/i;
 
+// Domain-wide delegation: with GOOGLE_SA_KEY (a Google service account key) set, an inbox can be read without anyone signing in.
+const b64url = (d: string | Uint8Array) => btoa(String.fromCharCode(...(typeof d === "string" ? new TextEncoder().encode(d) : d))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function delegatedToken(email: string): Promise<string> {
+  const raw = Deno.env.get("GOOGLE_SA_KEY")!.trim();
+  const key = JSON.parse(raw.startsWith("{") ? raw : `{${raw.replace(/\}$/, "")}}`); // tolerates a key pasted without its braces
+  const der = Uint8Array.from(atob(String(key.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({
+    iss: key.client_email, sub: email, scope: "https://www.googleapis.com/auth/gmail.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3300,
+  }))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, new TextEncoder().encode(unsigned)));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(sig)}` }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(`Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`);
+  return body.access_token as string;
+}
+
 async function accessFor(conn: { email: string; refresh_token?: string | null }): Promise<string> {
+  if (Deno.env.get("GOOGLE_SA_KEY")) {
+    try { return await delegatedToken(conn.email); } catch (e) { if (!conn.refresh_token) throw e; }
+  }
   if (!conn.refresh_token) throw new Error(`${conn.email} has no saved Google connection`);
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
