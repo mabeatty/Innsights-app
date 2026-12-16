@@ -13,7 +13,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { MoreVertical, Info, FolderOpen, CalendarDays, ClipboardList, ArrowLeft, Receipt, BarChart3, NotebookPen, ClipboardCheck } from "lucide-react";
+import { MoreVertical, FolderOpen, CalendarDays, ClipboardList, ArrowLeft, Receipt, BarChart3, NotebookPen, ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
 import { ProjectInfoSummary } from "@/components/ProjectInfoSummary";
 import { useAlerts } from "@/hooks/useAlerts";
@@ -184,23 +184,22 @@ export default function ProjectView() {
         </div>
         <div className="flex items-center gap-3">
           <Badge variant="outline">{project.project_type}</Badge>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setInfoOpen(!infoOpen)}>
-            <Info className="h-3.5 w-3.5" /> Project Info
-          </Button>
-          {!isConsultant && accessLevel !== "view" && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8" title="More options">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="bg-popover">
+          {/* Everyone gets Project Info; only people with edit access can delete. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="More options">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="bg-popover">
+              <DropdownMenuItem onClick={() => setInfoOpen(true)}>Project Info</DropdownMenuItem>
+              {!isConsultant && accessLevel !== "view" && (
                 <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive focus:text-destructive">
                   Delete Project
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
