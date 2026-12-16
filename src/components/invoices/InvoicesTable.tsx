@@ -29,7 +29,7 @@ interface Props {
 export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const { accessLevel, isConsultant } = useAuth();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [drawn, setDrawn] = useState<Set<string>>(new Set()); // invoices already on a draw
+  const [onProject, setOnProject] = useState<Set<string>>(new Set()); // invoices already in a project's Transactions tab
   const [unrouted, setUnrouted] = useState<Set<string>>(new Set()); // added invoices that have no division line yet
   const [suggested, setSuggested] = useState<Record<string, SplitLine[]>>({}); // lines read from their documents
   const [placing, setPlacing] = useState<Record<string, SplitLine[]>>({}); // lines being edited
@@ -68,16 +68,16 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     const invs = (data as Invoice[]) ?? [];
     setInvoices(invs);
 
-    // Invoices whose lines are already on a draw are done with; they leave the working list.
-    const onDraws = new Set<string>();
+    // Once an invoice has lines in its project's Transactions tab it is approved there, so it leaves this list.
+    const listed = new Set<string>();
     for (let from = 0; from < 20000; from += 1000) {
-      let t = supabase.from("budget_transactions").select("invoice_id").not("draw_id", "is", null).not("invoice_id", "is", null).order("id").range(from, from + 999);
+      let t = supabase.from("budget_transactions").select("invoice_id").not("invoice_id", "is", null).order("id").range(from, from + 999);
       if (projectId) t = t.eq("project_id", projectId);
       const { data: page } = await t;
-      (page ?? []).forEach((r: any) => onDraws.add(r.invoice_id));
+      (page ?? []).forEach((r: any) => listed.add(r.invoice_id));
       if ((page ?? []).length < 1000) break;
     }
-    setDrawn(onDraws);
+    setOnProject(listed);
 
     const waiting = invs.filter((i) => /^pending/i.test(i.status) && i.source !== "manual").map((i) => i.id);
     if (waiting.length) {
@@ -115,12 +115,12 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
 
   const filtered = useMemo(() => {
     return invoices.filter((i) => {
-      // The working list is what still needs someone: once approved (or paid, or on a draw) an invoice falls off.
-      if (FINISHED.includes(i.status) || drawn.has(i.id)) return false;
+      // The working list is what still has to reach a project: once it has, or once approved or paid, an invoice falls off.
+      if (FINISHED.includes(i.status) || onProject.has(i.id)) return false;
       if (projectFilter !== "all" && i.project_id !== projectFilter) return false;
       return true;
     });
-  }, [invoices, drawn, projectFilter]);
+  }, [invoices, onProject, projectFilter]);
 
   const placeLines = async (invoiceId: string, lines: SplitLine[]) => {
     try {
