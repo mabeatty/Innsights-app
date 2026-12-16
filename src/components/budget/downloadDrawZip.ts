@@ -46,6 +46,9 @@ async function freshInvoicePdfUrl(pdfUrl: string): Promise<string | null> {
 export interface DrawZipResult {
   fileName: string;
   aiaIncluded: boolean;
+  waiverCount: number;
+  /** Waivers on the list that couldn't be fetched; -1 when the lien waivers couldn't be gathered at all. */
+  missingWaiverCount: number;
   invoiceCount: number;
   missingPdfCount: number;
   supportingDocCount: number;
@@ -142,16 +145,24 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   }
   let missingPdfCount = 0;
   let supportingDocCount = 0;
+  // Lender layout: the AIA at the top, every invoice in one folder, every lien waiver in another.
+  const invoiceFolder = zip.folder("Invoices")!;
+  const taken = new Set<string>();
+  const uniqueName = (name: string) => {
+    let out = name;
+    for (let n = 2; taken.has(out.toLowerCase()); n++) out = name.replace(/(\.[^.]*)?$/, ` (${n})$1`);
+    taken.add(out.toLowerCase());
+    return out;
+  };
 
   for (const inv of invoices ?? []) {
     const label = safeName(`${inv.vendor_name || "Vendor"}${inv.invoice_number ? ` - ${inv.invoice_number}` : ""}`);
-    const folder = zip.folder(label)!;
 
     if (inv.pdf_url) {
       const freshUrl = await freshInvoicePdfUrl(inv.pdf_url);
       const blob = freshUrl ? await fetchAsBlob(freshUrl) : null;
       if (blob) {
-        folder.file(`${label}.pdf`, blob);
+        invoiceFolder.file(uniqueName(`${label}.pdf`), blob);
       } else {
         missingPdfCount++;
       }
@@ -165,9 +176,28 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
       if (!url) continue;
       const blob = await fetchAsBlob(url);
       if (!blob) continue;
-      folder.file(safeName(doc.file_name), blob);
+      invoiceFolder.file(uniqueName(safeName(`${label} - ${doc.file_name}`)), blob);
       supportingDocCount++;
     }
+  }
+
+  // Lien waivers recorded on this draw's waiver list. They live in Drive and mailboxes, so the server copies them out.
+  let waiverCount = 0;
+  let missingWaiverCount = 0;
+  try {
+    const { data: waivers, error: waiverErr } = await supabase.functions.invoke("draw-package-waivers", {
+      body: { project_id: draw.project_id, draw_number: draw.draw_number },
+    });
+    if (waiverErr || waivers?.error) throw waiverErr ?? new Error(waivers.error);
+    const waiverFolder = zip.folder("Lien Waivers")!;
+    for (const f of waivers?.files ?? []) {
+      const blob = await fetchAsBlob(f.url);
+      if (blob) { waiverFolder.file(f.name, blob); waiverCount++; } else missingWaiverCount++;
+    }
+    missingWaiverCount += (waivers?.missing ?? []).length;
+  } catch (e) {
+    console.error("Lien waivers for closed draw failed", e);
+    missingWaiverCount = -1; // couldn't ask at all
   }
 
   const monthLabel = draw.draw_month ? draw.draw_month.slice(0, 7) : "unknown-month";
@@ -183,5 +213,5 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  return { fileName, aiaIncluded, invoiceCount: invoices?.length ?? 0, missingPdfCount, supportingDocCount };
+  return { fileName, aiaIncluded, waiverCount, missingWaiverCount, invoiceCount: invoices?.length ?? 0, missingPdfCount, supportingDocCount };
 }

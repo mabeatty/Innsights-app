@@ -1,0 +1,189 @@
+// Gathers the lien waivers recorded on one draw's waiver list into the project's storage so the draw package can zip them.
+// POST {project_id, draw_number} -> {files:[{name, url, claimant, type}], missing:[name]}
+// Waivers live in Drive or in the mailbox they arrived in, which a browser can't open, so they are copied here and handed back as signed links.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const URL_BASE = Deno.env.get("SUPABASE_URL")!;
+const MAX_FILES = 60;
+const MAX_BYTES = 15 * 1024 * 1024;
+const db = createClient(URL_BASE, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+// Domain-wide delegation: with GOOGLE_SA_KEY (a Google service account key) set, Innsights acts for a mailbox directly
+// and nobody has to connect an account. Without it, each mailbox's saved refresh token is used.
+const SA_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive";
+const delegationOn = () => !!Deno.env.get("GOOGLE_SA_KEY");
+const delegatedCache = new Map<string, { token: string; exp: number }>();
+const delegatedFailed = new Map<string, { at: number; message: string }>(); // a refusal is remembered for five minutes
+const b64url = (data: string | Uint8Array) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+async function delegatedToken(email: string): Promise<string> {
+  const hit = delegatedCache.get(email);
+  if (hit && hit.exp > Date.now() + 60_000) return hit.token;
+  const bad = delegatedFailed.get(email);
+  if (bad && Date.now() - bad.at < 300_000) throw new Error(bad.message);
+  const key = JSON.parse(Deno.env.get("GOOGLE_SA_KEY")!);
+  const der = Uint8Array.from(atob(String(key.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({
+    iss: key.client_email, sub: email, scope: SA_SCOPES, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3300,
+  }))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, new TextEncoder().encode(unsigned)));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(sig)}` }),
+  });
+  const body = await res.json();
+  if (!res.ok) {
+    const message = `Google delegation failed for ${email}: ${body.error_description ?? body.error ?? res.status}`;
+    delegatedFailed.set(email, { at: Date.now(), message });
+    throw new Error(message);
+  }
+  delegatedCache.set(email, { token: body.access_token, exp: Date.now() + 3300_000 });
+  return body.access_token as string;
+}
+
+/** An access token for one connected mailbox: delegated when that is set up, else its saved refresh token. */
+async function accessFor(conn: { email: string; refresh_token?: string | null }): Promise<string> {
+  if (delegationOn()) {
+    try { return await delegatedToken(conn.email); } catch (e) { if (!conn.refresh_token) throw e; }
+  }
+  if (!conn.refresh_token) throw new Error(`${conn.email} has no saved Google connection`);
+  return (await token({ grant_type: "refresh_token", refresh_token: conn.refresh_token })).access_token;
+}
+
+async function token(params: Record<string, string>) {
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: Deno.env.get("GOOGLE_OAUTH_CLIENT_ID")!,
+      client_secret: Deno.env.get("GOOGLE_OAUTH_CLIENT_SECRET")!,
+      ...params,
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(`Google sign-in failed: ${body.error ?? res.status}`);
+  return body;
+}
+
+async function google(access: string, url: string) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  if (!res.ok) throw new Error(`Google ${res.status} on ${new URL(url).pathname}`);
+  return res;
+}
+
+
+const safe = (s: string) => s.replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "waiver.pdf";
+
+async function staff(req: Request) {
+  const jwt = req.headers.get("Authorization")?.replace(/^Bearer /i, "");
+  if (!jwt) return null;
+  const { data } = await db.auth.getUser(jwt);
+  if (!data.user) return null;
+  const { data: member } = await db.from("organization_members").select("organization_id, access_level").eq("user_id", data.user.id).limit(1).maybeSingle();
+  const { data: consultant } = await db.rpc("is_consultant", { _user_id: data.user.id });
+  if (!member || consultant || member.access_level === "view") return null;
+  return { user: data.user.id, org: member.organization_id as string };
+}
+
+function fromBase64Url(s: string) {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const who = await staff(req);
+    if (!who) return json({ error: "Not allowed" }, 401);
+    const { project_id, draw_number } = await req.json();
+    const { data: project } = await db.from("projects").select("id").eq("id", project_id).eq("organization_id", who.org).maybeSingle();
+    if (!project) return json({ error: "Project not found" }, 404);
+
+    const { data: docs } = await db.from("waiver_documents").select("*")
+      .eq("organization_id", who.org).eq("project_id", project_id).eq("draw_number", draw_number)
+      .in("status", ["applied", "filed"]).order("created_at").limit(MAX_FILES);
+    const { data: conns } = await db.from("google_connections").select("*").eq("organization_id", who.org);
+
+    const tokens = new Map<string, string>();
+    const tokenFor = async (email: string | null) => {
+      const conn = (conns ?? []).find((c: any) => c.email === email) ?? (email ? null : (conns ?? [])[0]);
+      if (!conn) return null;
+      if (!tokens.has(conn.email)) {
+        try { tokens.set(conn.email, await accessFor(conn)); } catch { return null; }
+      }
+      return tokens.get(conn.email)!;
+    };
+    const anyToken = async () => {
+      for (const c of conns ?? []) { const t = await tokenFor(c.email); if (t) return t; }
+      return null;
+    };
+
+    const files: { name: string; url: string; claimant: string | null; type: string | null }[] = [];
+    const missing: string[] = [];
+    const used = new Set<string>();
+    for (const d of docs ?? []) {
+      try {
+        let bytes: Uint8Array | null = null;
+        const ext = String(d.external_id ?? "");
+        if (ext.startsWith("drive:")) {
+          const access = await anyToken();
+          if (access) bytes = new Uint8Array(await (await google(access, `https://www.googleapis.com/drive/v3/files/${ext.slice(6).split("#")[0]}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+        } else if (ext.startsWith("gmail:")) {
+          const [, messageId, partId] = ext.split("#")[0].split(":");
+          const email = String(d.link ?? "").match(/\/mail\/u\/([^/#]+)/)?.[1] ?? null;
+          const access = await tokenFor(email) ?? await anyToken();
+          if (access) {
+            const api = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+            const message = await (await google(access, `${api}/${messageId}`)).json();
+            let attachmentId: string | null = null;
+            const walk = (p: any) => { if (p.partId === partId && p.body?.attachmentId) attachmentId = p.body.attachmentId; p.parts?.forEach(walk); };
+            walk(message.payload ?? {});
+            if (attachmentId) {
+              const att = await (await google(access, `${api}/${messageId}/attachments/${attachmentId}`)).json();
+              bytes = fromBase64Url(att.data);
+            }
+          }
+        }
+        if (!bytes) {
+          // A copy saved to Drive is linked there even when the waiver first came by email.
+          const driveId = String(d.link ?? "").match(/drive\.google\.com\/file\/d\/([^/?#]+)/)?.[1];
+          const access = driveId ? await anyToken() : null;
+          if (driveId && access) {
+            try { bytes = new Uint8Array(await (await google(access, `https://www.googleapis.com/drive/v3/files/${driveId}?alt=media&supportsAllDrives=true`)).arrayBuffer()); } catch { /* reported as missing below */ }
+          }
+        }
+        if (!bytes || bytes.length > MAX_BYTES) { missing.push(d.file_name); continue; }
+        let name = safe(d.file_name);
+        for (let n = 2; used.has(name.toLowerCase()); n++) name = safe(d.file_name).replace(/(\.[^.]*)?$/, ` (${n})$1`);
+        used.add(name.toLowerCase());
+        const path = `${project_id}/draw-packages/draw-${draw_number}/waivers/${name}`;
+        const up = await db.storage.from("invoices").upload(path, bytes, { contentType: "application/pdf", upsert: true });
+        if (up.error) { missing.push(d.file_name); continue; }
+        const { data: signed } = await db.storage.from("invoices").createSignedUrl(path, 3600);
+        if (!signed?.signedUrl) { missing.push(d.file_name); continue; }
+        files.push({ name, url: signed.signedUrl, claimant: d.claimant ?? null, type: d.waiver_type ?? null });
+      } catch (e) {
+        console.error("draw-package-waivers", d.file_name, e);
+        missing.push(d.file_name);
+      }
+    }
+    return json({ files, missing });
+  } catch (e) {
+    console.error("draw-package-waivers", e);
+    return json({ error: e instanceof Error ? e.message : "Something went wrong" }, 500);
+  }
+});
