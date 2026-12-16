@@ -17,7 +17,7 @@ import { computeLienWaiverStatus, lienWaiverStatusBadgeClasses, lienWaiverStatus
 import UploadInvoiceModal from "./UploadInvoiceModal";
 import BatchUploadModal from "./BatchUploadModal";
 import InvoiceDetailDialog from "./InvoiceDetailDialog";
-import { formatProjectLabel } from "@/lib/projectLabel";
+import { PROJECT_OPTION_SELECT, formatProjectLabel, projectOptions, type ProjectOptionSource } from "@/lib/projectLabel";
 
 const FINISHED = ["Approved", "Routed for Payment", "Paid"];
 
@@ -37,7 +37,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const [moving, setMoving] = useState<Record<string, string>>({}); // project picked for an invoice not yet on one
   const [hasSteps, setHasSteps] = useState<Set<string>>(new Set()); // approval steps already exist, so the project is fixed
   const [lienWaiverStatusByInvoice, setLienWaiverStatusByInvoice] = useState<Record<string, LienWaiverStatus>>({});
-  const [projects, setProjects] = useState<{ id: string; name: string; hotel_name: string | null }[]>([]);
+  const [projects, setProjects] = useState<(ProjectOptionSource & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -118,7 +118,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (projectId) return;
-    supabase.from("projects").select("id, name, hotel_name").order("name").then(({ data }) => setProjects(data ?? []));
+    supabase.from("projects").select(PROJECT_OPTION_SELECT).order("name").then(({ data }) => setProjects((data ?? []) as unknown as (ProjectOptionSource & { id: string })[]));
   }, [projectId]);
 
   const filtered = useMemo(() => {
@@ -182,7 +182,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
             <SelectTrigger className="w-[170px] h-9"><SelectValue placeholder="Project" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All projects</SelectItem>
-              {projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectLabel(p.name, p.hotel_name)}</SelectItem>)}
+              {projectOptions(projects).map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
@@ -222,7 +222,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 <TableCell className="py-1.5">
                   <Select value={intake.projectFor(i)} onValueChange={(v) => intake.choose(i, v)} disabled={intake.busy}>
                     <SelectTrigger aria-label="Project" className="h-7 w-[150px] rounded-full border-0 bg-foreground/[0.05] px-3 text-xs shadow-none"><SelectValue placeholder="Choose project…" /></SelectTrigger>
-                    <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectLabel(p.name, p.hotel_name)}</SelectItem>)}</SelectContent>
+                    <SelectContent>{projectOptions(projects).map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}</SelectContent>
                   </Select>
                 </TableCell>
                 <TableCell className="py-1.5">
@@ -258,9 +258,9 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                     {unrouted.has(i.id) && !hasSteps.has(i.id) && canUpload ? (
                       <Select value={moving[i.id] ?? i.project_id ?? ""} onValueChange={(v) => setMoving((m) => ({ ...m, [i.id]: v }))}>
                         <SelectTrigger aria-label="Project" className="h-7 w-[150px] rounded-full border-0 bg-foreground/[0.05] px-3 text-xs shadow-none"><SelectValue placeholder="Choose project…" /></SelectTrigger>
-                        <SelectContent>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectLabel(p.name, p.hotel_name)}</SelectItem>)}</SelectContent>
+                        <SelectContent>{projectOptions(projects).map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}</SelectContent>
                       </Select>
-                    ) : i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}
+                    ) : i.projects ? projectOptions(projects).find((o) => o.id === i.project_id)?.label ?? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}
                   </TableCell>
                 )}
                 <TableCell className="py-1.5 text-xs" onClick={(e) => e.stopPropagation()}>

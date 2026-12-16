@@ -153,7 +153,7 @@ export default function Dashboard() {
         _status: statusMap.get(p.id) ?? null,
         _constructionStart: constructionStartMap.get(p.id) ?? null,
         _completionDate: completionMap.get(p.id) ?? null,
-        _infoType: infoTypeMap.get(p.id) ?? p.project_type ?? null,
+        _infoType: p.project_type ?? infoTypeMap.get(p.id) ?? null,
         _projectCost: costMap.has(p.id) && costMap.get(p.id)! > 0 ? costMap.get(p.id)! : null,
         _completedToDate: completedMap.has(p.id) && completedMap.get(p.id)! > 0 ? completedMap.get(p.id)! : null,
         _phases: phaseSegments.get(p.id) ?? [],

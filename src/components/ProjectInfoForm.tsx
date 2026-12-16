@@ -26,8 +26,20 @@ const US_STATES = [
   "VA","WA","WV","WI","WY","DC",
 ];
 
+export interface ProjectBasics {
+  name: string;
+  brand_id: string;
+  secondary_brand_id: string | null;
+  project_type: "Development" | "Asset Management";
+}
+
 interface ProjectInfoFormProps {
   projectId: string;
+  project: ProjectBasics;
+  brands: { id: string; name: string }[];
+  /** Name, brand and type can only be changed by someone with edit access. */
+  canEditProject: boolean;
+  onSaved?: () => void;
   brandName: string;
   roomMatrixCount: number | null;
   onInfoChange?: (info: any) => void;
@@ -59,7 +71,9 @@ const EMPTY: InfoRow = {
   clickup_list_id: "",
 };
 
-export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoChange }: ProjectInfoFormProps) {
+export function ProjectInfoForm({ projectId, project, brands, canEditProject, onSaved, brandName, roomMatrixCount, onInfoChange }: ProjectInfoFormProps) {
+  const [basics, setBasics] = useState<ProjectBasics>(project);
+  const setBasic = <K extends keyof ProjectBasics>(field: K, value: ProjectBasics[K]) => setBasics(prev => ({ ...prev, [field]: value }));
   const [info, setInfo] = useState<InfoRow>(EMPTY);
   const [existingId, setExistingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -127,6 +141,10 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
       toast.error("Project Status is required — every project must have one.");
       return;
     }
+    if (canEditProject && (!basics.name.trim() || !basics.brand_id)) {
+      toast.error("Project Name and Brand are required.");
+      return;
+    }
     setSaving(true);
     const { clickup_list_id, ...infoPayload } = info;
     // project_status is NOT NULL in the DB — a project must always have a
@@ -147,13 +165,23 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
       if (error) { toast.error(error.message); saveError = true; }
       else { setExistingId(data.id); }
     }
-    // Save clickup_list_id to projects table
+    // Name, brand, type and the ClickUp list live on the projects table
     if (!saveError) {
-      await supabase.from("projects").update({
+      const { error } = await supabase.from("projects").update({
         updated_at: new Date().toISOString(),
         clickup_list_id: clickup_list_id || null,
+        ...(canEditProject ? {
+          name: basics.name.trim(),
+          brand_id: basics.brand_id,
+          secondary_brand_id: basics.secondary_brand_id || null,
+          project_type: basics.project_type,
+        } : {}),
       }).eq("id", projectId);
-      toast.success("Project info saved.");
+      if (error) toast.error(error.message);
+      else {
+        toast.success("Project info saved.");
+        onSaved?.();
+      }
     }
     setSaving(false);
   };
@@ -166,6 +194,47 @@ export function ProjectInfoForm({ projectId, brandName, roomMatrixCount, onInfoC
 
   return (
     <div className="space-y-8">
+      {/* Project basics */}
+      <section className="space-y-4">
+        <h3 className="text-sm font-semibold text-muted-foreground">Project</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="project-name">Project Name</Label>
+            <Input id="project-name" value={basics.name} disabled={!canEditProject} onChange={e => setBasic("name", e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Project Type</Label>
+            <Select value={basics.project_type} disabled={!canEditProject} onValueChange={v => setBasic("project_type", v as ProjectBasics["project_type"])}>
+              <SelectTrigger aria-label="Project Type"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Development">Development</SelectItem>
+                <SelectItem value="Asset Management">Asset Management</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Brand</Label>
+            <Select value={basics.brand_id} disabled={!canEditProject} onValueChange={v => setBasics(prev => ({ ...prev, brand_id: v, secondary_brand_id: prev.secondary_brand_id === v ? null : prev.secondary_brand_id }))}>
+              <SelectTrigger aria-label="Brand"><SelectValue placeholder="Select brand" /></SelectTrigger>
+              <SelectContent>
+                {brands.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Secondary Brand</Label>
+            <Select value={basics.secondary_brand_id || "__none__"} disabled={!canEditProject} onValueChange={v => setBasic("secondary_brand_id", v === "__none__" ? null : v)}>
+              <SelectTrigger aria-label="Secondary Brand"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">None — single brand</SelectItem>
+                {brands.filter(b => b.id !== basics.brand_id).map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">For dual-brand projects with two separate room blocks.</p>
+          </div>
+        </div>
+      </section>
+
       {/* Entity Name */}
       <section className="space-y-4">
         <h3 className="text-sm font-semibold text-muted-foreground">Entity</h3>

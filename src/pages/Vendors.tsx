@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { PROJECT_OPTION_SELECT, formatProjectOption } from "@/lib/projectLabel";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -172,7 +173,7 @@ export default function Vendors() {
     setLoading(true);
     const [{ data: vData, error: vErr }, { data: pData }, { data: vpData }] = await Promise.all([
       supabase.from("global_vendors").select("*").eq("org_id", organizationId).order("vendor_name"),
-      supabase.from("projects").select("id, name").order("name"),
+      supabase.from("projects").select(PROJECT_OPTION_SELECT).order("name"),
       supabase.from("global_vendor_projects").select("vendor_id, project_id"),
     ]);
     if (vErr) toast.error("Failed to load vendors");
@@ -694,7 +695,7 @@ export default function Vendors() {
                               checked={linked}
                               onCheckedChange={(c) => toggleVendorProject(detailVendor.id, p.id, !!c)}
                             />
-                            <span>{p.name}</span>
+                            <span>{formatProjectOption(p)}</span>
                           </label>
                         );
                       })}

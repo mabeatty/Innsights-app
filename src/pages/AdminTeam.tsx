@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
+import { PROJECT_OPTION_SELECT, formatProjectOption } from "@/lib/projectLabel";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -94,7 +95,7 @@ export default function AdminTeam({ embedded }: { embedded?: boolean }) {
     // Fetch emails, projects, and consultant access in parallel
     const [emailResult, projectResult, accessResult] = await Promise.all([
       supabase.functions.invoke("get-team-emails", { body: { userIds } }).catch(() => ({ data: null })),
-      supabase.from("projects").select("id, name, project_type").eq("organization_id", organizationId),
+      supabase.from("projects").select(`${PROJECT_OPTION_SELECT}, project_type`).eq("organization_id", organizationId),
       supabase.from("consultant_project_access").select("member_id, project_id"),
     ]);
 
@@ -328,7 +329,7 @@ export default function AdminTeam({ embedded }: { embedded?: boolean }) {
               checked={selectedProjectIds.has(p.id)}
               onCheckedChange={() => toggleProject(p.id)}
             />
-            <span className="text-sm">{p.name}</span>
+            <span className="text-sm">{formatProjectOption(p)}</span>
           </label>
         ))}
       </div>

@@ -3,20 +3,12 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-} from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -101,15 +93,7 @@ export default function ProjectView() {
   const [projectInfo, setProjectInfo] = useState<any>(null);
   const [roomMatrixCount, setRoomMatrixCount] = useState<number | null>(null);
 
-  // Edit dialog state
-  const [editOpen, setEditOpen] = useState(false);
-  const [editName, setEditName] = useState("");
-  const [editBrandId, setEditBrandId] = useState<string>("");
-  const [editProjectType, setEditProjectType] = useState<"Development" | "Asset Management">("Development");
-  const [editStatus, setEditStatus] = useState<"Draft" | "Complete">("Draft");
-  const [editSecondaryBrandId, setEditSecondaryBrandId] = useState<string>("");
   const [availableBrands, setAvailableBrands] = useState<{ id: string; name: string }[]>([]);
-  const [saving, setSaving] = useState(false);
 
   // Delete dialog state
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -151,35 +135,6 @@ export default function ProjectView() {
   useEffect(() => {
     supabase.from("brands").select("id, name").then(({ data }) => setAvailableBrands(data ?? []));
   }, []);
-
-  /* ── Edit Project ── */
-  const openEditDialog = () => {
-    if (!project) return;
-    setEditName(project.name);
-    setEditBrandId(project.brand_id ?? "");
-    setEditProjectType(project.project_type);
-    setEditStatus(project.status);
-    setEditSecondaryBrandId(project.secondary_brand_id ?? "");
-    setEditOpen(true);
-  };
-
-  const handleSaveEdit = async () => {
-    if (!project || !editName || !editBrandId) {
-      toast.error("Please fill in all fields.");
-      return;
-    }
-    setSaving(true);
-    const { error } = await supabase.from("projects").update({
-      name: editName,
-      brand_id: editBrandId,
-      project_type: editProjectType,
-      status: editStatus,
-      secondary_brand_id: editSecondaryBrandId || null,
-    }).eq("id", project.id);
-    if (error) toast.error(error.message);
-    else { toast.success("Project updated."); setEditOpen(false); await fetchData(); }
-    setSaving(false);
-  };
 
   /* ── Delete Project ── */
   const handleDelete = async () => {
@@ -240,7 +195,6 @@ export default function ProjectView() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="bg-popover">
-                <DropdownMenuItem onClick={openEditDialog}>Edit Project</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive focus:text-destructive">
                   Delete Project
                 </DropdownMenuItem>
@@ -255,6 +209,10 @@ export default function ProjectView() {
         <div className="rounded-lg border p-4 bg-card">
           <ProjectInfoForm
             projectId={id!}
+            project={project}
+            brands={availableBrands}
+            canEditProject={!isConsultant && accessLevel !== "view"}
+            onSaved={fetchData}
             brandName={combinedBrandName}
             roomMatrixCount={roomMatrixCount}
             onInfoChange={setProjectInfo}
@@ -356,69 +314,6 @@ export default function ProjectView() {
       )}
 
       <AssistantWidget projectId={id!} />
-
-      {/* ── Edit Project Dialog ── */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Edit Project</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Project Name</Label>
-              <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Brand</Label>
-              <Select value={editBrandId} onValueChange={setEditBrandId}>
-                <SelectTrigger><SelectValue placeholder="Select brand" /></SelectTrigger>
-                <SelectContent>
-                  {availableBrands.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Secondary Brand</Label>
-              <p className="text-xs text-muted-foreground -mt-1">For dual-brand projects with two separate room blocks.</p>
-              <Select value={editSecondaryBrandId || "__none__"} onValueChange={(v) => setEditSecondaryBrandId(v === "__none__" ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">None — single brand</SelectItem>
-                  {availableBrands.filter((b) => b.id !== editBrandId).map((b) => (
-                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Project Type</Label>
-              <Select value={editProjectType} onValueChange={(v) => setEditProjectType(v as any)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Development">Development</SelectItem>
-                  <SelectItem value="Asset Management">Asset Management</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Status</Label>
-              <Select value={editStatus} onValueChange={(v) => setEditStatus(v as any)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Draft">Draft</SelectItem>
-                  <SelectItem value="Complete">Complete</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveEdit} disabled={saving}>
-              {saving ? "Saving…" : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* ── Delete Confirmation ── */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>

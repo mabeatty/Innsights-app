@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { PROJECT_OPTION_SELECT, formatProjectOption } from "@/lib/projectLabel";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -113,7 +114,7 @@ export default function Pipeline() {
         .eq("organization_id", organizationId)
         .order("created_at", { ascending: false }),
       supabase.from("brands").select("id, name").order("name"),
-      supabase.from("projects").select("id, name").order("name"),
+      supabase.from("projects").select(PROJECT_OPTION_SELECT).order("name"),
     ]);
     setEntries((pipelineData as any) ?? []);
     setBrands(brandData ?? []);
@@ -436,7 +437,7 @@ export default function Pipeline() {
             <Select value={linkProjectId} onValueChange={setLinkProjectId}>
               <SelectTrigger><SelectValue placeholder="Select project (or leave blank to unlink)" /></SelectTrigger>
               <SelectContent>
-                {projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                {projects.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectOption(p)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { PROJECT_OPTION_SELECT, formatProjectOption } from "@/lib/projectLabel";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,8 +52,8 @@ export default function CategorizationModal({ transaction, open, onClose, onSave
       .eq("org_id", organizationId).order("account_code")
       .then(({ data }: any) => setChartAccounts(data ?? []));
 
-    supabase.from("projects").select("id, name").order("name")
-      .then(({ data }) => setProjects(data ?? []));
+    supabase.from("projects").select(PROJECT_OPTION_SELECT).order("name")
+      .then(({ data }) => setProjects((data ?? []) as unknown as Project[]));
   }, [organizationId]);
 
   useEffect(() => {
@@ -230,7 +231,7 @@ export default function CategorizationModal({ transaction, open, onClose, onSave
                   <SelectTrigger className="h-8"><SelectValue placeholder="Select project" /></SelectTrigger>
                   <SelectContent>
                     {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                      <SelectItem key={p.id} value={p.id}>{formatProjectOption(p)}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { PROJECT_OPTION_SELECT, formatProjectOption } from "@/lib/projectLabel";
 import { createPortal } from "react-dom";
 import { format, parseISO } from "date-fns";
 import { Check, ExternalLink, Mail, Plus, X } from "lucide-react";
@@ -90,7 +91,7 @@ export default function DrawOverview() {
 
   const load = useCallback(async () => {
     const [p, c, f, w, fu] = await Promise.all([
-      db.from("projects").select("id, name, show_on_draws").order("name"),
+      db.from("projects").select(`${PROJECT_OPTION_SELECT}, show_on_draws`).order("name"),
       db.from("draw_cycles").select("*").order("draw_number", { ascending: false }),
       db.from("draw_flags").select("*"),
       db.from("draw_waivers").select("*").order("sort_order"),
@@ -309,7 +310,7 @@ export default function DrawOverview() {
           >
             <Plus className="h-4 w-4" /><SelectValue placeholder="Add project" />
           </SelectTrigger>
-          <SelectContent align="end">{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+          <SelectContent align="end">{untracked.map((p) => <SelectItem key={p.id} value={p.id}>{formatProjectOption(p)}</SelectItem>)}</SelectContent>
         </Select>,
         tabsAside,
       )}

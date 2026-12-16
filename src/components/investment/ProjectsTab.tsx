@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { PROJECT_OPTION_SELECT, formatProjectOption } from "@/lib/projectLabel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -35,7 +36,7 @@ export default function ProjectsTab() {
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from("projects").select("id, name").order("name");
+      const { data } = await supabase.from("projects").select(PROJECT_OPTION_SELECT).order("name");
       const list = (data ?? []) as Project[];
       setProjects(list);
       if (list.length > 0) setSelectedId(list[0].id);
@@ -223,7 +224,7 @@ export default function ProjectsTab() {
             </SelectTrigger>
             <SelectContent>
               {projects.map(p => (
-                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                <SelectItem key={p.id} value={p.id}>{formatProjectOption(p)}</SelectItem>
               ))}
             </SelectContent>
           </Select>
