@@ -204,10 +204,11 @@ export default function ProjectView() {
       </div>
 
       {/* Project Info Panel */}
-      {infoOpen && (
+      {infoOpen && project.id === id && (
         <div className="rounded-lg border p-4 bg-card">
           <ProjectInfoForm
-            projectId={id!}
+            key={project.id}
+            projectId={project.id}
             project={project}
             brands={availableBrands}
             canEditProject={!isConsultant && accessLevel !== "view"}

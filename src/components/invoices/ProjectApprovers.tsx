@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Save } from "lucide-react";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { APPROVER_ROLES, ApproverRole } from "./types";
 
@@ -32,8 +30,7 @@ export function ProjectApprovers({ projectId }: Props) {
 
   const canEdit = accessLevel === "admin" || accessLevel === "edit";
 
-  useEffect(() => {
-    (async () => {
+  const load = useCallback(async () => {
       const { data: rows } = await supabase
         .from("project_approvers")
         .select("role, approver_id")
@@ -48,10 +45,12 @@ export function ProjectApprovers({ projectId }: Props) {
 
       setAssignments(next);
       setLoaded(true);
-    })();
   }, [projectId]);
+  useEffect(() => { load(); }, [load]);
 
-  const handleSave = async () => {
+  /** Saves as soon as an approver is picked. */
+  const save = async (assignments: Record<ApproverRole, string>) => {
+    setAssignments(assignments);
     setSaving(true);
     try {
       const rows = APPROVER_ROLES.map((r) => ({
@@ -187,6 +186,7 @@ export function ProjectApprovers({ projectId }: Props) {
       toast.success(messages.length > 0 ? `Invoice approvers saved — ${messages.join("; ")}.` : "Invoice approvers saved.");
     } catch (e: any) {
       toast.error(e?.message || "Failed to save approvers.");
+      await load(); // show what is actually saved
     } finally {
       setSaving(false);
     }
@@ -207,10 +207,8 @@ export function ProjectApprovers({ projectId }: Props) {
             <Label>{role.label}</Label>
             <Select
               value={assignments[role.key] || UNASSIGNED}
-              onValueChange={(v) =>
-                setAssignments((prev) => ({ ...prev, [role.key]: v === UNASSIGNED ? "" : v }))
-              }
-              disabled={!canEdit}
+              onValueChange={(v) => save({ ...assignments, [role.key]: v === UNASSIGNED ? "" : v })}
+              disabled={!canEdit || saving}
             >
               <SelectTrigger><SelectValue placeholder="Select approver" /></SelectTrigger>
               <SelectContent>
@@ -223,12 +221,7 @@ export function ProjectApprovers({ projectId }: Props) {
           </div>
         ))}
       </div>
-      {canEdit && (
-        <Button onClick={handleSave} disabled={saving} className="gap-2" size="sm">
-          <Save className="h-4 w-4" />
-          {saving ? "Saving…" : "Save Approvers"}
-        </Button>
-      )}
+      {saving && <p className="text-xs text-muted-foreground">Saving…</p>}
     </section>
   );
 }

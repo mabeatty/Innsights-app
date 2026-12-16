@@ -11,10 +11,11 @@ import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, ExternalLink, Save } from "lucide-react";
+import { CalendarIcon, Check, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
+import { useProjectAutosave } from "@/hooks/useProjectAutosave";
 import { PROJECT_STATUSES } from "@/lib/projectStatus";
 import ProjectQuickBooks from "@/components/ProjectQuickBooks";
 import { ProjectApprovers } from "@/components/invoices/ProjectApprovers";
@@ -73,10 +74,15 @@ const EMPTY: InfoRow = {
 
 export function ProjectInfoForm({ projectId, project, brands, canEditProject, onSaved, brandName, roomMatrixCount, onInfoChange }: ProjectInfoFormProps) {
   const [basics, setBasics] = useState<ProjectBasics>(project);
-  const setBasic = <K extends keyof ProjectBasics>(field: K, value: ProjectBasics[K]) => setBasics(prev => ({ ...prev, [field]: value }));
+  const { state: saveState, change, flush, hasInfoRow } = useProjectAutosave(projectId, onSaved);
+  const setBasic = <K extends keyof ProjectBasics>(field: K, value: ProjectBasics[K], now = true) => {
+    setBasics(prev => ({ ...prev, [field]: value }));
+    if (!canEditProject) return;
+    // A project can't be left without a name, so a blank one waits until something is typed.
+    if (field === "name" && !String(value).trim()) return;
+    change("project", { [field]: field === "name" ? String(value).trim() : value }, now);
+  };
   const [info, setInfo] = useState<InfoRow>(EMPTY);
-  const [existingId, setExistingId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   const fetchInfo = useCallback(async () => {
@@ -86,7 +92,6 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
       .eq("project_id", projectId)
       .maybeSingle();
     if (data) {
-      setExistingId(data.id);
       const row: InfoRow = {
         entity_name: data.entity_name ?? "",
         property_name: data.property_name ?? "",
@@ -116,8 +121,9 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
       setInfo(row);
       onInfoChange?.(row);
     }
+    hasInfoRow.current = !!data;
     setLoaded(true);
-  }, [projectId, onInfoChange]);
+  }, [projectId, onInfoChange, hasInfoRow]);
 
   useEffect(() => { fetchInfo(); }, [fetchInfo]);
 
@@ -128,62 +134,19 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
     }
   }, [roomMatrixCount, loaded]);
 
-  const update = (field: keyof InfoRow, value: any) => {
+  const update = (field: keyof InfoRow, value: any, now = false) => {
     setInfo(prev => {
       const next = { ...prev, [field]: value };
       onInfoChange?.(next);
       return next;
     });
-  };
-
-  const handleSave = async () => {
-    if (!info.project_status) {
-      toast.error("Project Status is required — every project must have one.");
-      return;
+    if (field === "clickup_list_id") change("project", { clickup_list_id: value || null }, now);
+    // A project must always have a status; a new info row is created with whatever has been filled in so far.
+    else if (hasInfoRow.current) change("info", { [field]: value }, now);
+    else {
+      const { clickup_list_id, ...filled } = { ...info, [field]: value };
+      if (filled.project_status) change("info", filled, now);
     }
-    if (canEditProject && (!basics.name.trim() || !basics.brand_id)) {
-      toast.error("Project Name and Brand are required.");
-      return;
-    }
-    setSaving(true);
-    const { clickup_list_id, ...infoPayload } = info;
-    // project_status is NOT NULL in the DB — a project must always have a
-    // status. The project_type field was removed from this form, so it is
-    // intentionally not written here (any existing stored value is left
-    // untouched).
-    const payload = {
-      ...infoPayload,
-      project_id: projectId,
-      project_status: infoPayload.project_status,
-    };
-    let saveError = false;
-    if (existingId) {
-      const { error } = await supabase.from("project_info").update(payload).eq("id", existingId);
-      if (error) { toast.error(error.message); saveError = true; }
-    } else {
-      const { data, error } = await supabase.from("project_info").insert(payload).select("id").single();
-      if (error) { toast.error(error.message); saveError = true; }
-      else { setExistingId(data.id); }
-    }
-    // Name, brand, type and the ClickUp list live on the projects table
-    if (!saveError) {
-      const { error } = await supabase.from("projects").update({
-        updated_at: new Date().toISOString(),
-        clickup_list_id: clickup_list_id || null,
-        ...(canEditProject ? {
-          name: basics.name.trim(),
-          brand_id: basics.brand_id,
-          secondary_brand_id: basics.secondary_brand_id || null,
-          project_type: basics.project_type,
-        } : {}),
-      }).eq("id", projectId);
-      if (error) toast.error(error.message);
-      else {
-        toast.success("Project info saved.");
-        onSaved?.();
-      }
-    }
-    setSaving(false);
   };
 
   const mapsUrl = [info.street_address, info.city, info.state, info.zip_code].filter(Boolean).length > 0
@@ -193,14 +156,22 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
   if (!loaded) return <p className="text-muted-foreground text-sm">Loading…</p>;
 
   return (
-    <div className="space-y-8">
+    // Leaving any field saves it without waiting for the typing pause.
+    <div className="space-y-8" onBlur={() => flush()}>
+      <p role="status" className="flex items-center justify-end gap-2 text-xs text-muted-foreground -mb-6">
+        {saveState === "saving" && "Saving…"}
+        {saveState === "saved" && <><Check className="h-3.5 w-3.5" /> All changes saved</>}
+        {saveState === "idle" && "Changes save automatically"}
+        {saveState === "error" && <><span className="text-destructive">Not saved</span><Button variant="outline" size="sm" onClick={() => flush()}>Retry</Button></>}
+      </p>
+
       {/* Project basics */}
       <section className="space-y-4">
         <h3 className="text-sm font-semibold text-muted-foreground">Project</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="project-name">Project Name</Label>
-            <Input id="project-name" value={basics.name} disabled={!canEditProject} onChange={e => setBasic("name", e.target.value)} />
+            <Input id="project-name" value={basics.name} disabled={!canEditProject} onChange={e => setBasic("name", e.target.value, false)} />
           </div>
           <div className="space-y-1.5">
             <Label>Project Type</Label>
@@ -214,7 +185,7 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
           </div>
           <div className="space-y-1.5">
             <Label>Brand</Label>
-            <Select value={basics.brand_id} disabled={!canEditProject} onValueChange={v => setBasics(prev => ({ ...prev, brand_id: v, secondary_brand_id: prev.secondary_brand_id === v ? null : prev.secondary_brand_id }))}>
+            <Select value={basics.brand_id} disabled={!canEditProject} onValueChange={v => { if (basics.secondary_brand_id === v) setBasic("secondary_brand_id", null, false); setBasic("brand_id", v); }}>
               <SelectTrigger aria-label="Brand"><SelectValue placeholder="Select brand" /></SelectTrigger>
               <SelectContent>
                 {brands.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -250,7 +221,7 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>State</Label>
-              <Select value={info.state} onValueChange={v => update("state", v)}>
+              <Select value={info.state} onValueChange={v => update("state", v, true)}>
                 <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
                 <SelectContent className="max-h-60">
                   {US_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -273,7 +244,7 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Project Status</Label>
-            <Select value={info.project_status} onValueChange={v => update("project_status", v)}>
+            <Select value={info.project_status} onValueChange={v => update("project_status", v, true)}>
               <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
               <SelectContent>
                 {PROJECT_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -290,14 +261,14 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
               <PopoverTrigger asChild>
                 <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !info.target_opening_date && "text-muted-foreground")}>
                   <CalendarIcon className="mr-2 h-4 w-4" />
-                  {info.target_opening_date ? format(new Date(info.target_opening_date), "PPP") : "Pick a date"}
+                  {info.target_opening_date ? format(parseISO(info.target_opening_date), "PPP") : "Pick a date"}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
                 <Calendar
                   mode="single"
-                  selected={info.target_opening_date ? new Date(info.target_opening_date) : undefined}
-                  onSelect={d => update("target_opening_date", d ? format(d, "yyyy-MM-dd") : null)}
+                  selected={info.target_opening_date ? parseISO(info.target_opening_date) : undefined}
+                  onSelect={d => update("target_opening_date", d ? format(d, "yyyy-MM-dd") : null, true)}
                   className={cn("p-3 pointer-events-auto")}
                 />
               </PopoverContent>
@@ -330,11 +301,6 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
 
       {/* Invoice Approvers */}
       <ProjectApprovers projectId={projectId} />
-
-      <Button onClick={handleSave} disabled={saving} className="gap-2">
-        <Save className="h-4 w-4" />
-        {saving ? "Saving…" : "Save Project Info"}
-      </Button>
     </div>
   );
 }

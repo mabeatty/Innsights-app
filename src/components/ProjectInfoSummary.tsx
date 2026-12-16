@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { MapPin, Calendar, BedDouble } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 interface ProjectInfoData {
   street_address?: string | null;
@@ -48,7 +48,7 @@ export function ProjectInfoSummary({ info }: { info: ProjectInfoData | null }) {
       {info.target_opening_date && (
         <span className="inline-flex items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5" />
-          {format(new Date(info.target_opening_date), "MMM yyyy")}
+          {format(parseISO(info.target_opening_date), "MMM yyyy")}
         </span>
       )}
     </div>
