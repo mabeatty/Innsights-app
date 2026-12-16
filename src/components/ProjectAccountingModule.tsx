@@ -16,6 +16,7 @@ import G702Tab, { type G702FormData } from "@/components/budget/G702Tab";
 import G703Tab from "@/components/budget/G703Tab";
 import TransactionsTab from "@/components/budget/TransactionsTab";
 import DrawHistoryTab, { DrawRecord } from "@/components/budget/DrawHistoryTab";
+import { downloadDrawZip } from "@/components/budget/downloadDrawZip";
 import ChangeOrdersTab from "@/components/budget/ChangeOrdersTab";
 import { exportBudgetPDF } from "@/components/budget/exportPDF";
 import { useAIAExport } from "@/components/budget/useAIAExport";
@@ -220,7 +221,10 @@ export default function ProjectAccountingModule({
         await (supabase as any).from("capital_cash_flow").insert({ project_id: projectId, month_year: monthYear, projected_spend: 0, draw_amount: currentPaymentDue });
       }
 
-      toast.success(`Draw #${nextDrawNumber} closed successfully.`);
+      toast.success(`Draw #${nextDrawNumber} closed successfully.`, insertedDraw ? {
+        duration: 30000,
+        action: { label: "Download package", onClick: () => { void downloadDrawZip(insertedDraw as DrawRecord, projectName).catch((e) => toast.error(e?.message || "Failed to build the ZIP.")); } },
+      } : undefined);
       setCloseDrawOpen(false);
       setDrawBackupUrl("");
       setDrawNotes("");

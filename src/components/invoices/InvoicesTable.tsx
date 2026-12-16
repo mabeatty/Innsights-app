@@ -160,10 +160,11 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
 
       {/* Table */}
       <div className="border rounded-md overflow-x-auto">
-        <Table className="min-w-[820px]">
+        <Table className="min-w-[900px]">
           <TableHeader>
             <TableRow>
               <TableHead>Vendor</TableHead>
+              <TableHead className="whitespace-nowrap">Invoice #</TableHead>
               <TableHead className="whitespace-nowrap">Invoice Date</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               {!hideProjectColumn && <TableHead>Project</TableHead>}
@@ -179,6 +180,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                   <button onClick={() => intake.openPdf(i)} className="block max-w-full truncate text-left font-medium hover:underline" title="Open the invoice">{i.vendor ?? i.file_name}</button>
                   {i.match_note && <span className="block truncate text-[11px] text-muted-foreground" title={i.match_note}>{i.match_note.replace(/ — May already be recorded\./, " ·")}</span>}
                 </TableCell>
+                <TableCell className="max-w-[140px] truncate text-xs" title={i.invoice_number ?? ""}>{i.invoice_number || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
                 <TableCell className="py-1.5">
@@ -200,8 +202,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 </TableCell>
               </TableRow>
             ))}
-            {loading && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-6 text-sm">Loading…</TableCell></TableRow>}
-            {!loading && filtered.length === 0 && incoming.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-6 text-sm">No invoices.</TableCell></TableRow>}
+            {loading && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-6 text-sm">Loading…</TableCell></TableRow>}
+            {!loading && filtered.length === 0 && incoming.length === 0 && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-6 text-sm">No invoices.</TableCell></TableRow>}
             {filtered.map((i) => (
               <TableRow key={i.id} className="cursor-pointer" onClick={() => setSelectedId(i.id)}>
                 <TableCell className="text-xs font-medium">
@@ -211,6 +213,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                     {i.source === "email" && <Mail className="h-3 w-3 text-muted-foreground shrink-0" aria-label="Via email" />}
                   </span>
                 </TableCell>
+                <TableCell className="max-w-[140px] truncate text-xs" title={i.invoice_number ?? ""}>{i.invoice_number || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{i.invoice_date ? format(new Date(i.invoice_date), "MMM d, yyyy") : "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right text-xs">{formatCurrency(i.amount)}</TableCell>
                 {!hideProjectColumn && <TableCell className="text-xs">{i.projects ? formatProjectLabel(i.projects.name, i.projects.hotel_name) : "—"}</TableCell>}

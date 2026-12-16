@@ -59,7 +59,7 @@ export default function DrawHistoryTab({ projectId, projectName, draws, onRefres
     setZippingDrawId(draw.id);
     try {
       const result = await downloadDrawZip(draw, projectName);
-      let msg = `${result.fileName} — ${result.invoiceCount} invoice${result.invoiceCount === 1 ? "" : "s"}`;
+      let msg = `${result.fileName} — ${result.aiaIncluded ? "AIA, " : ""}${result.invoiceCount} invoice${result.invoiceCount === 1 ? "" : "s"}`;
       if (result.supportingDocCount > 0) msg += `, ${result.supportingDocCount} supporting doc${result.supportingDocCount === 1 ? "" : "s"}`;
       toast.success(msg);
       if (result.missingPdfCount > 0) {
@@ -252,16 +252,14 @@ export default function DrawHistoryTab({ projectId, projectName, draws, onRefres
                       <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit transactions in this draw" onClick={() => setEditTransactionsDraw(d)}>
                         <ListChecks className="h-3.5 w-3.5" />
                       </Button>
-                      {d.status === "Approved" && (
-                        <Button
-                          variant="ghost" size="icon" className="h-7 w-7"
-                          title="Download invoices + supporting documents as a ZIP"
-                          disabled={zippingDrawId === d.id}
-                          onClick={() => handleDownloadZip(d)}
-                        >
-                          <Download className={`h-3.5 w-3.5 ${zippingDrawId === d.id ? "animate-pulse" : ""}`} />
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost" size="icon" className="h-7 w-7"
+                        title="Download the draw package (AIA G702/G703, invoices and supporting documents) as a ZIP"
+                        disabled={zippingDrawId === d.id}
+                        onClick={() => handleDownloadZip(d)}
+                      >
+                        <Download className={`h-3.5 w-3.5 ${zippingDrawId === d.id ? "animate-pulse" : ""}`} />
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit" onClick={() => openEdit(d)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>

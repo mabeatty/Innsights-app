@@ -1,4 +1,4 @@
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Intake } from "./useIntake";
@@ -16,6 +16,11 @@ export default function InboxMenu({ intake, showInboxes, onUploadMultiple }: { i
   return (
     <div className="flex items-center gap-1">
       {failing && <span className="mr-1 text-xs text-destructive">{failing.email} failed to check</span>}
+      {(status?.connections?.length ?? 0) > 0 && (
+        <Button size="sm" variant="outline" className="h-9 gap-1.5 rounded-full" disabled={busy} onClick={() => run({ action: "scan" })} title="Read every connected inbox for new invoices now">
+          <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />{busy ? "Scanning…" : "Scan now"}
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="More" title="More"><MoreHorizontal className="h-4 w-4" /></Button>

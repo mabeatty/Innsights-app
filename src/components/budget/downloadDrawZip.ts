@@ -8,6 +8,9 @@ import JSZip from "jszip";
 import { supabase } from "@/integrations/supabase/client";
 import { getDocumentUrl, listInvoiceDocuments } from "@/components/invoices/invoiceDocuments";
 import type { DrawRecord } from "./DrawHistoryTab";
+import { buildAiaWorkbook, type AiaLine } from "./aiaWorkbook";
+import { lenderLines, vendorInvoiceNumber } from "./lenderLayout";
+import { makeDivisionMatcher } from "./g702";
 
 function safeName(s: string): string {
   return s.replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "Unnamed";
@@ -42,9 +45,67 @@ async function freshInvoicePdfUrl(pdfUrl: string): Promise<string | null> {
 
 export interface DrawZipResult {
   fileName: string;
+  aiaIncluded: boolean;
   invoiceCount: number;
   missingPdfCount: number;
   supportingDocCount: number;
+}
+
+const endOfMonth = (monthStart: string) => {
+  const [y, m] = monthStart.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+const snapshotNumber = (g702: Record<string, unknown> | undefined, prefix: string) => {
+  const key = Object.keys(g702 ?? {}).find((k) => k.startsWith(prefix));
+  return key ? Number((g702 as any)[key]) || 0 : 0;
+};
+
+/** The G702/G703 workbook for a closed draw, rebuilt from the figures saved when it was closed and the transactions on it. */
+async function buildClosedDrawAia(draw: DrawRecord, projectName: string, txns: any[]): Promise<Uint8Array | null> {
+  const snap = draw.snapshot_json;
+  if (!snap?.budgetRows?.length) return null;
+  const [{ data: info }, { data: budget }, template] = await Promise.all([
+    supabase.from("project_info").select("*").eq("project_id", draw.project_id).maybeSingle(),
+    supabase.from("project_budget").select("division_number, g703_change_order").eq("project_id", draw.project_id),
+    fetch("/templates/AIA_G702_703.xlsx"),
+  ]);
+  if (!template.ok) return null;
+  const changeOrders = new Map((budget ?? []).map((b: any) => [b.division_number, Number(b.g703_change_order ?? 0)]));
+  const lines: AiaLine[] = snap.budgetRows.map((r: any) => ({
+    code: r.division_number, name: r.division_name, costType: r.cost_type,
+    scheduled: Number(r.scheduled), changeOrder: changeOrders.get(r.division_number) ?? 0,
+    previous: Number(r.previous), thisPeriod: Number(r.thisPeriod), materials: Number(r.materials), retainage: Number(r.retainage),
+  }));
+  const match = makeDivisionMatcher(snap.budgetRows);
+  const ids = txns.map((t) => t.invoice_id).filter(Boolean) as string[];
+  const numbers = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await supabase.from("invoices").select("id, invoice_number").in("id", ids.slice(i, i + 100));
+    for (const inv of data ?? []) if (inv.invoice_number) numbers.set(inv.id, inv.invoice_number);
+  }
+  const i: any = info ?? {};
+  return buildAiaWorkbook(await template.arrayBuffer(), {
+    ownerName: i.owner_name || i.entity_name || "",
+    projectName,
+    applicationNo: String(draw.draw_number),
+    periodTo: endOfMonth(draw.draw_month),
+    contractorName: i.general_contractor ?? "",
+    architectName: i.architect ?? "",
+    contractDate: "",
+    projectNumber: "",
+    retainagePctWork: "10",
+    retainagePctMaterials: "10",
+    previousCertificates: snapshotNumber(snap.g702, "7."),
+    netChangeOrders: snapshotNumber(snap.g702, "2."),
+    lines: lenderLines(lines),
+    invoices: txns.map((t) => ({
+      vendor: t.payee, invoiceDate: t.date,
+      item: match(t.division_number) ?? t.division_number,
+      costType: t.description || t.transaction_type,
+      amount: Number(t.amount), retainage: Number(t.retainage_amount),
+      invoiceNumber: vendorInvoiceNumber(t, numbers),
+    })),
+  });
 }
 
 export async function downloadDrawZip(draw: DrawRecord, projectName: string): Promise<DrawZipResult> {
@@ -53,15 +114,11 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   // down to the distinct invoices actually billed in this draw.
   const { data: txns, error: txnErr } = await supabase
     .from("budget_transactions")
-    .select("invoice_id")
-    .eq("draw_id", draw.id)
-    .not("invoice_id", "is", null);
+    .select("*")
+    .eq("draw_id", draw.id);
   if (txnErr) throw txnErr;
 
-  const invoiceIds = [...new Set((txns ?? []).map((t: any) => t.invoice_id as string))];
-  if (invoiceIds.length === 0) {
-    throw new Error("No invoices are linked to this draw's transactions — nothing to zip.");
-  }
+  const invoiceIds = [...new Set((txns ?? []).map((t: any) => t.invoice_id as string).filter(Boolean))];
 
   const { data: invoices, error: invErr } = await supabase
     .from("invoices")
@@ -70,6 +127,19 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   if (invErr) throw invErr;
 
   const zip = new JSZip();
+  let aiaIncluded = false;
+  try {
+    const aia = await buildClosedDrawAia(draw, projectName, txns ?? []);
+    if (aia) {
+      zip.file(safeName(`${projectName} - AIA G702-703 App ${draw.draw_number}`) + ".xlsx", aia);
+      aiaIncluded = true;
+    }
+  } catch (e) {
+    console.error("AIA workbook for closed draw failed", e);
+  }
+  if (invoiceIds.length === 0 && !aiaIncluded) {
+    throw new Error("Nothing to zip: no invoices are linked to this draw and its AIA couldn't be built.");
+  }
   let missingPdfCount = 0;
   let supportingDocCount = 0;
 
@@ -113,5 +183,5 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  return { fileName, invoiceCount: invoices?.length ?? 0, missingPdfCount, supportingDocCount };
+  return { fileName, aiaIncluded, invoiceCount: invoices?.length ?? 0, missingPdfCount, supportingDocCount };
 }

@@ -121,7 +121,7 @@ export default function ProjectView() {
         .eq("id", id)
         .maybeSingle(),
       supabase.from("room_matrix_entries").select("quantity").eq("project_id", id),
-      supabase.from("project_info").select("entity_name").eq("project_id", id).maybeSingle(),
+      supabase.from("project_info").select("*").eq("project_id", id).maybeSingle(),
     ]);
     if (error) {
       console.error("[ProjectView] failed to load project:", error);
@@ -134,6 +134,8 @@ export default function ProjectView() {
       setRoomMatrixCount(matrixRows.reduce((sum, r) => sum + (r.quantity ?? 0), 0));
     }
     setEntityName(infoRow?.entity_name || null);
+    // The AIA export fills owner, contractor and architect from this, so it has to be loaded even when the info panel is never opened.
+    if (infoRow) setProjectInfo(infoRow);
     setLoading(false);
   }, [id]);
 
