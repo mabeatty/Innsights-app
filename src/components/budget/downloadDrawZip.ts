@@ -182,11 +182,31 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
     }
   }
 
+  // The package emailed to the lender for this draw is the best source for older draws whose invoices were never
+  // attached in Innsights: take its invoice and waiver PDFs as sent.
+  const waiverFolder = zip.folder("Lien Waivers")!;
+  const waiverNames = new Set<string>();
+  let bankFiles = 0;
+  try {
+    const { data: bank } = await supabase.functions.invoke("draw-package-waivers", {
+      body: { project_id: draw.project_id, draw_number: draw.draw_number, kind: "bank" },
+    });
+    for (const f of bank?.files ?? []) {
+      const blob = await fetchAsBlob(f.url);
+      if (!blob) continue;
+      if (f.folder === "Lien Waivers") { waiverFolder.file(f.name, blob); waiverNames.add(f.name.toLowerCase()); }
+      else invoiceFolder.file(uniqueName(f.name), blob);
+      bankFiles++;
+    }
+  } catch (e) {
+    console.error("Bank package for closed draw failed", e);
+  }
+
   // Invoices that were never attached in Innsights (older draws were imported from the lender spreadsheet):
   // the server finds each one in Drive by vendor name and amount.
   let driveInvoiceCount = 0;
   let unmatchedInvoices: string[] = [];
-  try {
+  if (bankFiles - waiverNames.size === 0) try {
     const { data: found, error: findErr } = await supabase.functions.invoke("draw-package-waivers", {
       body: { project_id: draw.project_id, draw_number: draw.draw_number, kind: "invoices" },
     });
@@ -208,8 +228,8 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
       body: { project_id: draw.project_id, draw_number: draw.draw_number },
     });
     if (waiverErr || waivers?.error) throw waiverErr ?? new Error(waivers.error);
-    const waiverFolder = zip.folder("Lien Waivers")!;
     for (const f of waivers?.files ?? []) {
+      if (waiverNames.has(String(f.name).toLowerCase())) continue; // already taken from the bank package
       const blob = await fetchAsBlob(f.url);
       if (blob) { waiverFolder.file(f.name, blob); waiverCount++; } else missingWaiverCount++;
     }
@@ -245,5 +265,5 @@ export async function downloadDrawZip(draw: DrawRecord, projectName: string): Pr
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  return { fileName, aiaIncluded, waiverCount, missingWaiverCount, invoiceCount: (invoices?.length ?? 0) + driveInvoiceCount, unmatchedInvoiceCount: unmatchedInvoices.length, missingPdfCount, supportingDocCount };
+  return { fileName, aiaIncluded, waiverCount: waiverCount + [...waiverNames].length, missingWaiverCount, invoiceCount: (invoices?.length ?? 0) + driveInvoiceCount + (bankFiles - waiverNames.size), unmatchedInvoiceCount: unmatchedInvoices.length, missingPdfCount, supportingDocCount };
 }

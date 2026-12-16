@@ -147,6 +147,52 @@ Deno.serve(async (req) => {
     };
 
 
+    if (kind === "bank") {
+      // The package that was actually emailed to the lender for this draw is the source of truth: take its PDFs.
+      const { data: folder } = await db.from("intake_folders").select("code").eq("project_id", project_id).maybeSingle();
+      const code = folder?.code ?? "";
+      const out: { name: string; url: string; folder: "Invoices" | "Lien Waivers" }[] = [];
+      const api = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+      const usedNames = new Set<string>();
+      let best: { access: string; id: string; parts: { filename: string; attachmentId: string }[] } | null = null;
+      for (const c of conns ?? []) {
+        const access = await tokenFor(c.email);
+        if (!access) continue;
+        const q = `subject:"Draw ${Number(draw_number)}" ${code ? `subject:${code}` : ""} has:attachment filename:pdf -from:civista.bank`;
+        let list: any;
+        try { list = await (await google(access, `${api}?${new URLSearchParams({ q, maxResults: "10" })}`)).json(); } catch { continue; }
+        for (const m of list.messages ?? []) {
+          try {
+            const msg = await (await google(access, `${api}/${m.id}?format=full`)).json();
+            const parts: { filename: string; attachmentId: string }[] = [];
+            const walk = (p: any) => { if (p.filename && /\.pdf$/i.test(p.filename) && p.body?.attachmentId) parts.push({ filename: p.filename, attachmentId: p.body.attachmentId }); p.parts?.forEach(walk); };
+            walk(msg.payload ?? {});
+            if (!best || parts.length > best.parts.length) best = { access, id: m.id, parts };
+          } catch { /* skip */ }
+        }
+      }
+      if (best) {
+        for (const part of best.parts) {
+          if (/AIA-G702|G702_DRAW/i.test(part.filename)) continue; // the app builds its own AIA
+          try {
+            const att = await (await google(best.access, `${api}/${best.id}/attachments/${part.attachmentId}`)).json();
+            const bytes = fromBase64Url(att.data);
+            if (bytes.length > MAX_BYTES) continue;
+            const name = safe(part.filename);
+            if (usedNames.has(name.toLowerCase())) continue;
+            usedNames.add(name.toLowerCase());
+            const dest = /waiver/i.test(part.filename) ? "Lien Waivers" : "Invoices";
+            const path = `${project_id}/draw-packages/draw-${draw_number}/bank/${name}`;
+            const up = await db.storage.from("invoices").upload(path, bytes, { contentType: "application/pdf", upsert: true });
+            if (up.error) continue;
+            const { data: signed } = await db.storage.from("invoices").createSignedUrl(path, 3600);
+            if (signed?.signedUrl) out.push({ name, url: signed.signedUrl, folder: dest });
+          } catch { /* skip this attachment */ }
+        }
+      }
+      return json({ files: out });
+    }
+
     if (kind === "invoices") {
       // Draw transactions with no invoice attached: find the invoice PDF in Drive by vendor name AND amount.
       const { data: draw } = await db.from("draw_history").select("id").eq("project_id", project_id).eq("draw_number", draw_number).maybeSingle();
