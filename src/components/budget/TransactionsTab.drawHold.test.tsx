@@ -225,7 +225,7 @@ describe("Transactions tab — vendors", () => {
   it("with project vendor management off (the default), the payee dropdown lists existing vendors but offers no 'Add New Vendor'", async () => {
     renderTab();
     const alphaRow = (await box(/Include Alpha Concrete #1/)).closest("tr")!;
-    fireEvent.click(within(alphaRow).getByTitle("Edit"));
+    fireEvent.click(within(alphaRow).getByTitle("Click to edit transaction"));
     const payee = (await screen.findByText("Payee / Vendor *")).parentElement!.querySelector('[role="combobox"]') as HTMLElement;
     fireEvent.keyDown(payee, { key: "Enter" });
     const options = await screen.findAllByRole("option");
@@ -238,7 +238,7 @@ describe("Transactions tab — vendors", () => {
     try { // the feature is off by default
     renderTab();
     const alphaRow = (await box(/Include Alpha Concrete #1/)).closest("tr")!;
-    fireEvent.click(within(alphaRow).getByTitle("Edit"));                         // open the transaction form
+    fireEvent.click(within(alphaRow).getByTitle("Click to edit transaction"));                         // open the transaction form
     const payee = (await screen.findByText("Payee / Vendor *")).parentElement!.querySelector('[role="combobox"]') as HTMLElement;
     fireEvent.keyDown(payee, { key: "Enter" });
     fireEvent.keyDown(await screen.findByRole("option", { name: /Add New Vendor/ }), { key: "Enter" });

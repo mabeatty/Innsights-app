@@ -13,7 +13,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import DatePickerInput from "@/components/ui/date-picker-input";
-import { Plus, Pencil, Trash2, ChevronRight, ChevronDown, ExternalLink, Link, ArrowUp, ArrowDown, ArrowUpDown, Eye, CheckCircle2 } from "lucide-react";
+import { Plus, Trash2, ChevronRight, ChevronDown, Link, ArrowUp, ArrowDown, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -669,7 +669,6 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
         <th className={cn("px-3 py-2 text-right", sortable && "cursor-pointer select-none")} onClick={sortable ? () => handleSort("retainage") : undefined}><div className="flex items-center justify-end gap-1">Retainage {sortable && sortIcon("retainage")}</div></th>
         <th className={cn("px-3 py-2 text-right", sortable && "cursor-pointer select-none")} onClick={sortable ? () => handleSort("net") : undefined}><div className="flex items-center justify-end gap-1">Net Amount {sortable && sortIcon("net")}</div></th>
         <th className={cn("px-3 py-2", sortable && "cursor-pointer select-none")} onClick={sortable ? () => handleSort("status") : undefined}><div className="flex items-center gap-1">Status {sortable && sortIcon("status")}</div></th>
-        <th className="px-3 py-2" />
       </tr>
     </thead>
   );
@@ -747,82 +746,36 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
           <td className="px-3 py-2 text-right">{fmtDecimal(g.totalRetainage)}</td>
           <td className="px-3 py-2 text-right">{fmtDecimal(g.totalNet)}</td>
           <td className="px-3 py-2">
-            {g.invoiceStatus ? (
-              <span className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-medium", statusBadgeClasses(drawListStatus(g.invoiceStatus)))}>{drawListStatus(g.invoiceStatus)}</span>
-            ) : (
-              <span className={cn(
-                "inline-block rounded-full px-2 py-0.5 text-xs font-medium",
-                g.status === "Paid" && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                g.status === "Approved" && "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
-                g.status === "Pending" && "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-                g.status === "Deferred" && "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
-              )}>{g.status}</span>
-            )}
-          </td>
-          <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
-            {g.invoiceId ? (
-              g.invoiceStatus && g.invoiceStatus !== "Approved" && g.invoiceStatus !== "Rejected" ? (
-                <Button
-                  variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs whitespace-nowrap"
-                  onClick={() => setSelectedInvoiceId(g.invoiceId!)}
-                  title="Review and approve this invoice"
+            {(() => {
+              // The status tag is also the row's button: it opens the invoice (where a pending
+              // one is approved), or the transaction itself when there is no invoice behind it.
+              const label = g.invoiceStatus ? drawListStatus(g.invoiceStatus) : g.status;
+              const needsApproval = !!g.invoiceId && !!g.invoiceStatus && !["Approved", "Paid", "Rejected"].includes(g.invoiceStatus);
+              return (
+                <button
+                  type="button"
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-ring/40",
+                    g.invoiceStatus ? statusBadgeClasses(label) : cn(
+                      "border-transparent",
+                      g.status === "Paid" && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                      g.status === "Approved" && "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+                      g.status === "Pending" && "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
+                      g.status === "Deferred" && "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
+                    ),
+                  )}
+                  title={needsApproval ? "Click to review and approve" : g.invoiceId ? "Click to view invoice" : "Click to edit transaction"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (g.invoiceId) setSelectedInvoiceId(g.invoiceId);
+                    else openEdit(g);
+                  }}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                </Button>
-              ) : (
-              <div className="grid grid-cols-3 gap-0" style={{ width: "84px" }}>
-                <div className="flex justify-center">
-                  {g.documentUrl ? (
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => window.open(g.documentUrl!, "_blank")} title="Open document">
-                      <ExternalLink className="h-3.5 w-3.5 text-primary" />
-                    </Button>
-                  ) : <span className="inline-block w-7 h-7" />}
-                </div>
-                <div className="flex justify-center">
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setSelectedInvoiceId(g.invoiceId!)} title="View invoice">
-                    <Eye className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <span className="inline-block w-7 h-7" />
-              </div>
-              )
-            ) : readOnly ? (
-              <div className="grid grid-cols-3 gap-0" style={{ width: "84px" }}>
-                <div className="flex justify-center">
-                  {g.documentUrl ? (
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => window.open(g.documentUrl!, "_blank")} title="Open document">
-                      <ExternalLink className="h-3.5 w-3.5 text-primary" />
-                    </Button>
-                  ) : <span className="inline-block w-7 h-7" />}
-                </div>
-                <div className="flex justify-center">
-                  <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit" onClick={() => openEdit(g)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <span className="inline-block w-7 h-7" />
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-0" style={{ width: "84px" }}>
-                <div className="flex justify-center">
-                  {g.documentUrl ? (
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => window.open(g.documentUrl!, "_blank")} title="Open document">
-                      <ExternalLink className="h-3.5 w-3.5 text-primary" />
-                    </Button>
-                  ) : <span className="inline-block w-7 h-7" />}
-                </div>
-                <div className="flex justify-center">
-                  <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit" onClick={() => openEdit(g)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <div className="flex justify-center">
-                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Delete" onClick={() => handleDeleteGroup(g)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            )}
+                  {needsApproval && <CheckCircle2 className="h-3 w-3" />}
+                  {label}
+                </button>
+              );
+            })()}
           </td>
         </tr>
         {isExpanded && sortedItems.map(item => (
@@ -838,7 +791,6 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
             <td className="px-3 py-1.5 text-right text-xs">{fmtDecimal(Number(item.amount))}</td>
             <td className="px-3 py-1.5 text-right text-xs">{fmtDecimal(Number(item.retainage_amount))}</td>
             <td className="px-3 py-1.5 text-right text-xs">{fmtDecimal(Number(item.net_amount))}</td>
-            <td className="px-3 py-1.5" />
             <td className="px-3 py-1.5" />
           </tr>
         ))}
@@ -943,23 +895,20 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
           <div className="rounded-lg border overflow-auto">
             <table className="w-full text-sm min-w-[900px] table-fixed">
               <colgroup>
-                {/* The checkbox column takes its share out of the others (still 90% + the 100px actions
-                    column, same as before it existed) — a fixed-px column here made the table scroll sideways. */}
                 <col style={{ width: "3%" }} />
                 <col style={{ width: "5%" }} />
                 <col style={{ width: "13%" }} />
                 <col style={{ width: "10%" }} />
-                <col style={{ width: "17%" }} />
+                <col style={{ width: "22%" }} />
                 <col style={{ width: "12%" }} />
                 <col style={{ width: "11%" }} />
                 <col style={{ width: "11%" }} />
-                <col style={{ width: "8%" }} />
-                <col style={{ width: "100px" }} />
+                <col style={{ width: "13%" }} />
               </colgroup>
               {renderTableHeader(true, headerDrawControl)}
               <tbody>
                 {sortedGroups.length === 0 ? (
-                  <tr><td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">No transactions in current draw.</td></tr>
+                  <tr><td colSpan={9} className="px-3 py-8 text-center text-muted-foreground">No transactions in current draw.</td></tr>
                 ) : sortedGroups.map(g => renderGroupRow(g, false, true))}
               </tbody>
               {filteredGroups.length > 0 && (
@@ -969,7 +918,7 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
                     <td className="px-3 py-2 text-right">{fmtDecimal(grandTotalAmount)}</td>
                     <td className="px-3 py-2 text-right">{fmtDecimal(grandTotalRetainage)}</td>
                     <td className="px-3 py-2 text-right">{fmtDecimal(grandTotalNet)}</td>
-                    <td colSpan={2} />
+                    <td />
                   </tr>
                 </tfoot>
               )}
@@ -1004,12 +953,11 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
                         <col style={{ width: "5%" }} />
                         <col style={{ width: "14%" }} />
                         <col style={{ width: "10%" }} />
-                        <col style={{ width: "18%" }} />
+                        <col style={{ width: "23%" }} />
                         <col style={{ width: "13%" }} />
                         <col style={{ width: "11%" }} />
                         <col style={{ width: "11%" }} />
-                        <col style={{ width: "8%" }} />
-                        <col style={{ width: "100px" }} />
+                        <col style={{ width: "13%" }} />
                       </colgroup>
                       {renderTableHeader(false)}
                       <tbody>
@@ -1021,7 +969,7 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
                           <td className="px-3 py-2 text-right">{fmtDecimal(totalAmount)}</td>
                           <td className="px-3 py-2 text-right">{fmtDecimal(totalRetainage)}</td>
                           <td className="px-3 py-2 text-right">{fmtDecimal(totalNet)}</td>
-                          <td colSpan={2} />
+                          <td />
                         </tr>
                       </tfoot>
                     </table>
@@ -1209,6 +1157,17 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
             </div>
           </div>
           <DialogFooter>
+            {editingGroupId && view === "current" && (
+              <Button
+                variant="ghost" className="text-destructive hover:text-destructive sm:mr-auto"
+                onClick={() => {
+                  const g = sortedGroups.find((x) => x.groupId === editingGroupId);
+                  if (g && window.confirm("Delete this transaction?")) { setDialogOpen(false); handleDeleteGroup(g); }
+                }}
+              >
+                <Trash2 className="h-4 w-4 mr-1" />Delete
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>{saving ? "Saving…" : editingGroupId ? "Save Changes" : "Add Transaction"}</Button>
           </DialogFooter>
