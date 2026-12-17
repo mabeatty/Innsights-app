@@ -125,7 +125,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const filtered = useMemo(() => {
     return invoices.filter((i) => {
       // The working list is what still has to reach a project: once it has, or once approved or paid, an invoice falls off.
-      if (FINISHED.includes(i.status) || onProject.has(i.id)) return false;
+      if (FINISHED.includes(i.status) || onProject.has(i.id) || i.funnel_dismissed_at) return false;
       if (projectFilter !== "all" && i.project_id !== projectFilter) return false;
       return true;
     });
@@ -163,6 +163,18 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     setAdding(null);
   };
 
+  /** Takes an invoice off this list without deleting it; the toast can put it back. */
+  const setDismissed = async (id: string, at: string | null) => {
+    const { data, error } = await (supabase as any).from("invoices").update({ funnel_dismissed_at: at }).eq("id", id).select("id");
+    if (error || !data?.length) { toast.error(error?.message ?? "That didn't work."); return false; }
+    setInvoices((all) => all.map((i) => (i.id === id ? { ...i, funnel_dismissed_at: at } : i)));
+    return true;
+  };
+  const dismissInvoice = async (invoice: Invoice) => {
+    if (!(await setDismissed(invoice.id, new Date().toISOString()))) return;
+    toast("Removed from the list.", { action: { label: "Undo", onClick: () => setDismissed(invoice.id, null) } });
+  };
+
   // What an invoice not yet on a project starts with: typed lines, a sure match from past draws, the document read, then any past match.
   const hintFor = (i: Invoice) => codingHint(history, moving[i.id] ?? i.project_id, i.vendor_name, i.amount, i.invoice_number);
   const startLines = (i: Invoice, hint: CodingHint | null): SplitLine[] => {
@@ -176,7 +188,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intake.items, projectFilter]);
 
-  const hasActions = incoming.length > 0 || (canUpload && filtered.some((i) => unrouted.has(i.id)));
+  const hasActions = incoming.length > 0 || (canUpload && filtered.length > 0);
 
   return (
     <div className="space-y-4">
@@ -296,6 +308,12 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                         </span>
                       );
                     })()}
+                    {canUpload && (
+                      <button aria-label="Dismiss" title="Dismiss" disabled={adding !== null} onClick={() => dismissInvoice(i)}
+                        className="ml-1 rounded-full p-1 align-middle text-foreground/50 hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50">
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
                   </TableCell>
                 )}
               </TableRow>

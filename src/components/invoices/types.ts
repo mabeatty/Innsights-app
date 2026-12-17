@@ -84,6 +84,7 @@ export interface InvoiceLineItem {
   created_at: string;
 }
 export interface Invoice {
+  funnel_dismissed_at?: string | null;
   id: string;
   organization_id: string;
   project_id: string | null;
