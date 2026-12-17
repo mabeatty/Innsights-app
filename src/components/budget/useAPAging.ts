@@ -66,13 +66,13 @@ export function useAPAging(projectId: string) {
     const [{ data: txns }, { data: unapprovedInvoices }] = await Promise.all([
       fetchAllRows(() => supabase
         .from("budget_transactions")
-        .select("invoice_id, payee, amount")
+        .select("invoice_id, payee, amount, deferred_amount")
         .eq("project_id", projectId)
         .eq("status", "Approved")
         .order("id")),
       supabase
         .from("invoices")
-        .select("id, vendor_name, invoice_number, invoice_date, due_date, amount")
+        .select("id, vendor_name, invoice_number, invoice_date, due_date, amount, deferred_amount")
         .eq("project_id", projectId)
         .neq("status", "Approved"),
     ]);
@@ -81,7 +81,7 @@ export function useAPAging(projectId: string) {
     const amountByInvoice = new Map<string, number>();
     (txns ?? []).forEach((t: any) => {
       if (!t.invoice_id) return;
-      amountByInvoice.set(t.invoice_id, (amountByInvoice.get(t.invoice_id) ?? 0) + Number(t.amount));
+      amountByInvoice.set(t.invoice_id, (amountByInvoice.get(t.invoice_id) ?? 0) + Number(t.amount) - Number(t.deferred_amount ?? 0));
     });
 
     const approvedInvoices = invoiceIds.length > 0
@@ -104,7 +104,7 @@ export function useAPAging(projectId: string) {
       invoiceNumber: inv.invoice_number,
       invoiceDate: inv.invoice_date,
       dueDate: inv.due_date,
-      amount: Number(inv.amount ?? 0),
+      amount: Number(inv.amount ?? 0) - Number(inv.deferred_amount ?? 0),
       isApproved: false,
     }));
 
