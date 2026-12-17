@@ -759,15 +759,15 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
               )}>{g.status}</span>
             )}
           </td>
-          <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
+          <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
             {g.invoiceId ? (
               g.invoiceStatus && g.invoiceStatus !== "Approved" && g.invoiceStatus !== "Rejected" ? (
                 <Button
-                  variant="outline" size="sm" className="h-7 gap-1 text-xs whitespace-nowrap"
+                  variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs whitespace-nowrap"
                   onClick={() => setSelectedInvoiceId(g.invoiceId!)}
                   title="Review and approve this invoice"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Review & Approve
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve
                 </Button>
               ) : (
               <div className="grid grid-cols-3 gap-0" style={{ width: "84px" }}>
