@@ -595,7 +595,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                                 <tr key={idx} className="border-t">
                                   <td className="px-2 py-1.5">
                                     <Select value={li.category} onValueChange={(v) => updateEditLineItem(idx, { category: v })}>
-                                      <SelectTrigger className="h-7 text-xs"><SelectValue placeholder="Select division" /></SelectTrigger>
+                                      <SelectTrigger className="h-7 text-xs gap-1 text-left"><SelectValue placeholder="Select division" /></SelectTrigger>
                                       <SelectContent>
                                         {projectDivisions.map((d) => <SelectItem key={d.label} value={d.label}>{d.label}</SelectItem>)}
                                         {/* keep a stale/custom category selectable even if it's not in the current division list */}
