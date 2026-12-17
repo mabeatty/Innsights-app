@@ -34,6 +34,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const [unrouted, setUnrouted] = useState<Set<string>>(new Set()); // added invoices that have no division line yet
   const [suggested, setSuggested] = useState<Record<string, SplitLine[]>>({}); // lines read from their documents
   const [placing, setPlacing] = useState<Record<string, SplitLine[]>>({}); // lines being edited
+  const [adding, setAdding] = useState<string | null>(null); // the invoice being added right now
   const [moving, setMoving] = useState<Record<string, string>>({}); // project picked for an invoice not yet on one
   const [hasSteps, setHasSteps] = useState<Set<string>>(new Set()); // approval steps already exist, so the project is fixed
   const [lienWaiverStatusByInvoice, setLienWaiverStatusByInvoice] = useState<Record<string, LienWaiverStatus>>({});
@@ -137,6 +138,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     const reopened = /^in approval/i.test(invoice.status);
     const change = { ...(moved ? { project_id: project } : {}), ...(reopened ? { status: "Pending — Needs Review" } : {}) };
     const before = { ...(moved ? { project_id: invoice.project_id } : {}), ...(reopened ? { status: invoice.status } : {}) };
+    setAdding(invoice.id);
     try {
       if (moved || reopened) {
         const { error } = await supabase.from("invoices").update(change).eq("id", invoice.id);
@@ -153,11 +155,12 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
         if (error) throw error;
       }
       toast.success("Added to the project's Transactions tab.");
-      load();
+      await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That didn't work.");
-      load();
+      await load();
     }
+    setAdding(null);
   };
 
   // What an invoice not yet on a project starts with: typed lines, a sure match from past draws, the document read, then any past match.
@@ -172,6 +175,8 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
     return intake.items.filter((i) => projectFilter === "all" || intake.projectFor(i) === projectFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intake.items, projectFilter]);
+
+  const hasActions = incoming.length > 0 || (canUpload && filtered.some((i) => unrouted.has(i.id)));
 
   return (
     <div className="space-y-4">
@@ -206,7 +211,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
               {!hideProjectColumn && <TableHead>Project</TableHead>}
               <TableHead>Division</TableHead>
               <TableHead>Lien Waiver</TableHead>
-              {incoming.length > 0 && <TableHead className="w-[1%]" />}
+              {hasActions && <TableHead className="w-[1%]" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -267,7 +272,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                   {unrouted.has(i.id) && canUpload
                     ? <>
                         <DivisionSplit lines={startLines(i, hintFor(i))} onChange={(l) => setPlacing((p) => ({ ...p, [i.id]: l }))}
-                          billed={i.amount} saveLabel="Add to project" onSave={() => placeLines(i, startLines(i, hintFor(i)))} />
+                          billed={i.amount} disabled={adding === i.id} />
                         <PastCoding hint={hintFor(i)} />
                       </>
                     : <span className="block max-w-[170px] truncate" title={i.budget_line_item ?? ""}>{i.budget_line_item || "—"}</span>}
@@ -279,7 +284,20 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                     </span>
                   )}
                 </TableCell>
-                {incoming.length > 0 && <TableCell />}
+                {hasActions && (
+                  <TableCell className="whitespace-nowrap py-1.5 text-right" onClick={(e) => e.stopPropagation()}>
+                    {unrouted.has(i.id) && canUpload && (() => {
+                      const lines = startLines(i, hintFor(i));
+                      const project = moving[i.id] ?? i.project_id;
+                      const missing = !project ? "Choose a project first" : !splitReady(lines) ? "Choose a division first" : "";
+                      return (
+                        <span title={missing}>
+                          <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={!!missing || adding !== null} onClick={() => placeLines(i, lines)}>Add</Button>
+                        </span>
+                      );
+                    })()}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

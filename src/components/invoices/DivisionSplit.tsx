@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Loader2, Plus, X } from "lucide-react";
 import DivisionPicker, { divisionFor } from "./DivisionPicker";
 import { formatCurrency } from "./types";
@@ -22,14 +21,12 @@ function label(lines: SplitLine[]) {
 }
 
 /** The division lines an invoice bills to. A pay app can span several, so the amounts can be split; the total sets the invoice amount. */
-export default function DivisionSplit({ lines, onChange, billed, reading, disabled, onSave, saveLabel = "Save" }: {
+export default function DivisionSplit({ lines, onChange, billed, reading, disabled }: {
   lines: SplitLine[]; onChange: (lines: SplitLine[]) => void; billed?: number | null; reading?: boolean; disabled?: boolean;
-  onSave?: () => void; saveLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const total = splitTotal(lines);
   const set = (i: number, patch: Partial<SplitLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const incomplete = !splitReady(lines);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -61,12 +58,6 @@ export default function DivisionSplit({ lines, onChange, billed, reading, disabl
             {billed != null && Math.abs(total - billed) > 1 && <span className="text-amber-700 dark:text-amber-400"> · invoice shows {formatCurrency(billed)}</span>}
           </span>
         </div>
-        {onSave && (
-          <div className="flex justify-end pt-1">
-            <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={incomplete || disabled}
-              onClick={() => { onSave(); setOpen(false); }}>{saveLabel}</Button>
-          </div>
-        )}
       </PopoverContent>
     </Popover>
   );
