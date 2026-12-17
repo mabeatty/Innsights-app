@@ -153,8 +153,9 @@ export function useIntake(enabled: boolean, onChanged: () => void, history: Hist
     if (edited[i.id]) return edited[i.id];
     const project = projectFor(i);
     const hint = hintFor(i);
-    if (hint?.strong && hint.lines.length) return hint.lines;
     const found = read[i.id]?.project === project ? read[i.id].lines : i.lines && i.lines_project_id === project ? savedLines(i) : [];
+    // A past coding never collapses a document that bills to more divisions than it did.
+    if (hint?.strong && hint.lines.length && hint.lines.length >= found.length) return hint.lines;
     if (found.length) return found;
     if (hint) return hint.lines; // mixed history stays blank for the user to choose
     const guess = usual[words(i.vendor)];

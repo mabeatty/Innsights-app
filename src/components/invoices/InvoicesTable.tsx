@@ -179,8 +179,10 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
   const hintFor = (i: Invoice) => codingHint(history, moving[i.id] ?? i.project_id, i.vendor_name, i.amount, i.invoice_number);
   const startLines = (i: Invoice, hint: CodingHint | null): SplitLine[] => {
     if (placing[i.id]) return placing[i.id];
-    if (hint?.strong && hint.lines.length) return hint.lines;
-    return suggested[i.id]?.length ? suggested[i.id] : hint?.lines ?? [];
+    const read = suggested[i.id] ?? [];
+    // A past coding never collapses a document that bills to more divisions than it did.
+    if (hint?.strong && hint.lines.length && hint.lines.length >= read.length) return hint.lines;
+    return read.length ? read : hint?.lines ?? [];
   };
 
   const incoming = useMemo(() => {

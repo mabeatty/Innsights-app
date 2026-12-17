@@ -27,6 +27,7 @@ export default function DivisionSplit({ lines, onChange, billed, reading, disabl
   const [open, setOpen] = useState(false);
   const total = splitTotal(lines);
   const set = (i: number, patch: Partial<SplitLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const off = billed != null && lines.length > 0 && Math.abs(total - billed) > 1;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -36,6 +37,7 @@ export default function DivisionSplit({ lines, onChange, billed, reading, disabl
           <span className="truncate">{reading ? "Reading…" : label(lines)}</span>
         </button>
       </PopoverTrigger>
+      {off && !reading && <div className="mt-0.5 w-[170px] px-3 text-[10px] leading-tight text-amber-700 dark:text-amber-400">Lines total {formatCurrency(total)}, not {formatCurrency(billed)}</div>}
       <PopoverContent align="start" className="w-[440px] space-y-2 p-3">
         {lines.map((l, i) => (
           <div key={i} className="space-y-0.5">
@@ -55,7 +57,7 @@ export default function DivisionSplit({ lines, onChange, billed, reading, disabl
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><Plus className="h-3 w-3" />Add a division</button>
           <span className="text-xs text-muted-foreground">
             Total {formatCurrency(total)}
-            {billed != null && Math.abs(total - billed) > 1 && <span className="text-amber-700 dark:text-amber-400"> · invoice shows {formatCurrency(billed)}</span>}
+            {off && <span className="text-amber-700 dark:text-amber-400"> · invoice shows {formatCurrency(billed)}</span>}
           </span>
         </div>
       </PopoverContent>
