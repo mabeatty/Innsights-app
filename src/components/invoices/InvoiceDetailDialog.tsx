@@ -53,7 +53,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState({
     vendor_name: "", invoice_number: "", invoice_date: "", due_date: "",
-    amount: "", retainage_amount: "", cost_type: "", budget_line_item: "", notes: "",
+    amount: "", retainage_amount: "", deferred_amount: "", cost_type: "", budget_line_item: "", notes: "",
   });
   const [savingEdit, setSavingEdit] = useState(false);
   const [togglingTaxExempt, setTogglingTaxExempt] = useState(false);
@@ -61,7 +61,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   // multiple budget divisions, and until now the Edit button only touched
   // top-level invoice fields, with no way to fix a wrong division/amount
   // split after the fact.
-  interface EditLineItem { id: string | null; category: string; amount: string; retainage_amount: string }
+  interface EditLineItem { id: string | null; category: string; amount: string; retainage_amount: string; deferred_amount: string }
   const [editLineItems, setEditLineItems] = useState<EditLineItem[]>([]);
   const [projectDivisions, setProjectDivisions] = useState<{ label: string }[]>([]);
 
@@ -317,6 +317,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
       due_date: invoice.due_date ?? "",
       amount: invoice.amount != null ? String(invoice.amount) : "",
       retainage_amount: invoice.retainage_amount != null ? String(invoice.retainage_amount) : "",
+      deferred_amount: String(invoice.deferred_amount ?? 0),
       cost_type: (invoice as any).cost_type ?? "",
       budget_line_item: invoice.budget_line_item ?? "",
       notes: invoice.notes ?? "",
@@ -325,6 +326,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
       id: li.id, category: li.category ?? "",
       amount: li.amount != null ? String(li.amount) : "",
       retainage_amount: li.retainage_amount != null ? String(li.retainage_amount) : "0",
+      deferred_amount: String(li.deferred_amount ?? 0),
     })));
     if (invoice.project_id) {
       const { data } = await supabase
@@ -340,7 +342,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   };
 
   const addEditLineItem = () => {
-    setEditLineItems((rows) => [...rows, { id: null, category: projectDivisions[0]?.label ?? "", amount: "", retainage_amount: "0" }]);
+    setEditLineItems((rows) => [...rows, { id: null, category: projectDivisions[0]?.label ?? "", amount: "", retainage_amount: "0", deferred_amount: "0" }]);
   };
   const removeEditLineItem = (idx: number) => {
     setEditLineItems((rows) => rows.filter((_, i) => i !== idx));
@@ -350,6 +352,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
   };
   const editLineItemsTotal = editLineItems.reduce((s, r) => s + (Number(r.amount) || 0), 0);
   const editLineItemsRetainageTotal = editLineItems.reduce((s, r) => s + (Number(r.retainage_amount) || 0), 0);
+  const editLineItemsDeferredTotal = editLineItems.reduce((s, r) => s + (Number(r.deferred_amount) || 0), 0);
 
   const saveInvoiceEdit = async () => {
     if (!invoice) return;
@@ -369,13 +372,14 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
     }
     setSavingEdit(true);
     try {
-      const netAmount = amount != null ? amount - (retainage ?? 0) : null;
+      const deferred = hasLineItems ? editLineItemsDeferredTotal : Number(editForm.deferred_amount) || 0;
+      const netAmount = amount != null ? amount - (retainage ?? 0) - deferred : null;
       const { error } = await supabase.from("invoices").update({
         vendor_name: editForm.vendor_name.trim() || null,
         invoice_number: editForm.invoice_number.trim() || null,
         invoice_date: editForm.invoice_date || null,
         due_date: editForm.due_date || null,
-        amount, retainage_amount: retainage, net_amount: netAmount,
+        amount, retainage_amount: retainage, deferred_amount: deferred, net_amount: netAmount,
         cost_type: editForm.cost_type || null,
         budget_line_item: editForm.budget_line_item.trim() || null,
         notes: editForm.notes.trim() || null,
@@ -393,15 +397,16 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
         for (const r of editLineItems) {
           const rAmount = r.amount.trim() ? Number(r.amount) : 0;
           const rRetainage = r.retainage_amount.trim() ? Number(r.retainage_amount) : 0;
-          const rNet = rAmount - rRetainage;
+          const rDeferred = Number(r.deferred_amount) || 0;
+          const rNet = rAmount - rRetainage - rDeferred;
           if (r.id) {
             const { error: updErr } = await supabase.from("invoice_line_items").update({
-              category: r.category, amount: rAmount, retainage_amount: rRetainage, net_amount: rNet,
+              category: r.category, amount: rAmount, retainage_amount: rRetainage, deferred_amount: rDeferred, net_amount: rNet,
             }).eq("id", r.id);
             if (updErr) throw updErr;
           } else {
             const { error: insErr } = await supabase.from("invoice_line_items").insert({
-              invoice_id: invoice.id, category: r.category, amount: rAmount, retainage_amount: rRetainage, net_amount: rNet,
+              invoice_id: invoice.id, category: r.category, amount: rAmount, retainage_amount: rRetainage, deferred_amount: rDeferred, net_amount: rNet,
             });
             if (insErr) throw insErr;
           }
@@ -427,7 +432,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
               date: editForm.invoice_date || base.date, payee: editForm.vendor_name.trim() || base.payee,
               division_number: num.trim(), division_name: rest.join(" — ").trim(),
               description: rows.find((o) => o.division_number === num.trim())?.description ?? "",
-              amount: gross, retainage_percent: gross > 0 ? (ret / gross) * 100 : 0, retainage_amount: ret, net_amount: gross - ret,
+              amount: gross, retainage_percent: gross > 0 ? (ret / gross) * 100 : 0, retainage_amount: ret, deferred_amount: Number(r.deferred_amount) || 0, net_amount: gross - ret - (Number(r.deferred_amount) || 0),
               status: "Pending", notes: editForm.notes.trim() || null, document_url: base.document_url,
               contract_id: base.contract_id, retainage_mode: base.retainage_mode,
             };
@@ -456,6 +461,11 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
           <DialogTitle className="flex items-center gap-3 pr-8">
             <span>{invoice?.vendor_name || "Invoice"}</span>
             {invoice && <Badge className={statusBadgeClasses(invoice.status)} variant="outline">{invoice.status}</Badge>}
+            {invoice && Number(invoice.deferred_amount ?? 0) !== 0 && (
+              <Badge variant="outline" className="border-amber-300 bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 text-[10px]">
+                {formatCurrency(Math.abs(Number(invoice.deferred_amount)))} {Number(invoice.deferred_amount) > 0 ? "deferred" : "released"}
+              </Badge>
+            )}
             {invoice?.source === "email" && <Badge variant="outline" className="gap-1 text-[10px]"><Mail className="h-2.5 w-2.5" />Via Email</Badge>}
             {invoice?.tax_exempt && (
               <Badge variant="outline" className="gap-1 text-[10px] border-2 border-emerald-600 text-emerald-700 dark:text-emerald-400 font-bold -rotate-3">
@@ -532,6 +542,10 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                           <Label className="text-xs">Retainage amount</Label>
                           <Input type="number" step="0.01" value={editForm.retainage_amount} onChange={(e) => setEditForm((f) => ({ ...f, retainage_amount: e.target.value }))} />
                         </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Deferred amount</Label>
+                          <Input type="number" step="0.01" value={editForm.deferred_amount} onChange={(e) => setEditForm((f) => ({ ...f, deferred_amount: e.target.value }))} />
+                        </div>
                       </>
                     ) : (
                       <>
@@ -584,13 +598,14 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                               <th className="px-2 py-1.5">Division</th>
                               <th className="px-2 py-1.5 text-right">Amount</th>
                               <th className="px-2 py-1.5 text-right">Retainage</th>
+                              <th className="px-2 py-1.5 text-right">Deferred</th>
                               <th className="px-2 py-1.5 text-right">Net</th>
                               <th className="px-2 py-1.5 w-8" />
                             </tr>
                           </thead>
                           <tbody>
                             {editLineItems.map((li, idx) => {
-                              const net = (Number(li.amount) || 0) - (Number(li.retainage_amount) || 0);
+                              const net = (Number(li.amount) || 0) - (Number(li.retainage_amount) || 0) - (Number(li.deferred_amount) || 0);
                               return (
                                 <tr key={idx} className="border-t">
                                   <td className="px-2 py-1.5">
@@ -613,6 +628,10 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                                     <Input type="number" step="0.01" className="h-7 text-xs text-right" value={li.retainage_amount}
                                       onChange={(e) => updateEditLineItem(idx, { retainage_amount: e.target.value })} />
                                   </td>
+                                  <td className="px-2 py-1.5">
+                                    <Input type="number" step="0.01" className="h-7 text-xs text-right" value={li.deferred_amount} aria-label="Deferred"
+                                      onChange={(e) => updateEditLineItem(idx, { deferred_amount: e.target.value })} />
+                                  </td>
                                   <td className="px-2 py-1.5 text-right">{formatCurrency(net)}</td>
                                   <td className="px-2 py-1.5">
                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive" onClick={() => removeEditLineItem(idx)}>
@@ -628,7 +647,8 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                               <td className="px-2 py-1.5">Totals</td>
                               <td className="px-2 py-1.5 text-right">{formatCurrency(editLineItemsTotal)}</td>
                               <td className="px-2 py-1.5 text-right">{formatCurrency(editLineItemsRetainageTotal)}</td>
-                              <td className="px-2 py-1.5 text-right">{formatCurrency(editLineItemsTotal - editLineItemsRetainageTotal)}</td>
+                              <td className="px-2 py-1.5 text-right">{formatCurrency(editLineItemsDeferredTotal)}</td>
+                              <td className="px-2 py-1.5 text-right">{formatCurrency(editLineItemsTotal - editLineItemsRetainageTotal - editLineItemsDeferredTotal)}</td>
                               <td />
                             </tr>
                           </tfoot>
@@ -672,6 +692,14 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                 </div>
               )}
 
+              {!isEditing && Number(invoice.deferred_amount ?? 0) !== 0 && (
+                <div className="grid grid-cols-3 gap-3 rounded-md border p-3 text-sm">
+                  <div><span className="text-muted-foreground">Cost (amount)</span><br/><span className="text-lg font-semibold">{formatCurrency(invoice.amount)}</span></div>
+                  <div><span className="text-muted-foreground">Deferred</span><br/><span className="text-lg font-semibold text-amber-700 dark:text-amber-400">{formatCurrency(invoice.deferred_amount)}</span></div>
+                  <div><span className="text-muted-foreground">To be paid</span><br/><span className="text-lg font-semibold">{formatCurrency(invoice.net_amount)}</span></div>
+                </div>
+              )}
+
               {/* Line items */}
               {lineItems.length > 0 && (
                 <>
@@ -685,6 +713,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                             <th className="px-2 py-1.5">Category</th>
                             <th className="px-2 py-1.5 text-right">Amount</th>
                             <th className="px-2 py-1.5 text-right">Retainage</th>
+                            {lineItems.some((li) => Number(li.deferred_amount ?? 0) !== 0) && <th className="px-2 py-1.5 text-right">Deferred</th>}
                             <th className="px-2 py-1.5 text-right">Net Amount</th>
                           </tr>
                         </thead>
@@ -694,6 +723,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                               <td className="px-2 py-1.5">{li.category || "—"}</td>
                               <td className="px-2 py-1.5 text-right">{formatCurrency(li.amount)}</td>
                               <td className="px-2 py-1.5 text-right">{formatCurrency(li.retainage_amount)}</td>
+                              {lineItems.some((x) => Number(x.deferred_amount ?? 0) !== 0) && <td className="px-2 py-1.5 text-right">{formatCurrency(li.deferred_amount ?? 0)}</td>}
                               <td className="px-2 py-1.5 text-right">{formatCurrency(li.net_amount)}</td>
                             </tr>
                           ))}
@@ -703,6 +733,7 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                             <td className="px-2 py-1.5">Totals</td>
                             <td className="px-2 py-1.5 text-right">{formatCurrency(lineItems.reduce((s, li) => s + Number(li.amount ?? 0), 0))}</td>
                             <td className="px-2 py-1.5 text-right">{formatCurrency(lineItems.reduce((s, li) => s + Number(li.retainage_amount ?? 0), 0))}</td>
+                            {lineItems.some((li) => Number(li.deferred_amount ?? 0) !== 0) && <td className="px-2 py-1.5 text-right">{formatCurrency(lineItems.reduce((s, li) => s + Number(li.deferred_amount ?? 0), 0))}</td>}
                             <td className="px-2 py-1.5 text-right">{formatCurrency(lineItems.reduce((s, li) => s + Number(li.net_amount ?? 0), 0))}</td>
                           </tr>
                         </tfoot>
@@ -816,6 +847,13 @@ export default function InvoiceDetailDialog({ invoiceId, onClose, onChange }: Pr
                     </Button>
                   )}
                 </div>
+                {Number(invoice.deferred_amount ?? 0) !== 0 && !["Approved", "Paid", "Rejected"].includes(invoice.status) && (
+                  <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-900/30 dark:text-amber-200">
+                    {Number(invoice.deferred_amount) > 0
+                      ? `Approving records ${formatCurrency(invoice.amount)} as cost and releases ${formatCurrency(invoice.net_amount)} for payment. ${formatCurrency(invoice.deferred_amount)} stays owed to ${invoice.vendor_name ?? "the vendor"}.`
+                      : `Approving releases ${formatCurrency(invoice.net_amount)} of previously deferred fees for payment. It adds no new cost.`}
+                  </div>
+                )}
                 {reopenOpen && (
                   <div className="border rounded-md p-3 space-y-2 bg-amber-50 border-amber-200">
                     <div className="text-xs font-medium">Take this approval back</div>

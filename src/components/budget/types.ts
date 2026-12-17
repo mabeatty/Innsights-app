@@ -77,6 +77,7 @@ export interface BudgetTransaction {
   retainage_percent: number;
   retainage_amount: number;
   retainage_mode: RetainageMode;
+  deferred_amount?: number;
   net_amount: number;
   status: string;
   notes: string | null;

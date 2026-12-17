@@ -36,7 +36,7 @@ export function useAIAExport(
         previous: total(txns.filter((t) => t.draw_id != null), (t) => Number(t.amount)),
         thisPeriod: total(txns.filter((t) => t.draw_id == null), (t) => Number(t.amount)),
         materials: materialsStored[row.division_number] ?? 0,
-        retainage: total(txns, (t) => Number(t.retainage_amount)),
+        retainage: total(txns, (t) => Number(t.retainage_amount) + Number(t.deferred_amount ?? 0)),
       };
     });
   }, [budgetRows, transactions, materialsStored]);
@@ -53,7 +53,7 @@ export function useAIAExport(
         item: matchDivision(t.division_number) ?? t.division_number,
         costType: t.description || budgetRows.find((r) => r.division_number === matchDivision(t.division_number))?.division_name || t.transaction_type,
         amount: Number(t.amount),
-        retainage: Number(t.retainage_amount),
+        retainage: Number(t.retainage_amount) + Number(t.deferred_amount ?? 0),
       }));
   }, [budgetRows, transactions]);
 

@@ -80,6 +80,7 @@ export interface InvoiceLineItem {
   category: string | null;
   amount: number | null;
   retainage_amount: number | null;
+  deferred_amount?: number | null;
   net_amount: number | null;
   created_at: string;
 }
@@ -93,6 +94,7 @@ export interface Invoice {
   invoice_date: string | null;
   amount: number | null;
   retainage_amount: number | null;
+  deferred_amount?: number | null;
   net_amount: number | null;
   aia_detail_rows: AIADetailLine[] | null;
   partial_approved_amount: number | null;

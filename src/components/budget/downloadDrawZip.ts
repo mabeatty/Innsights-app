@@ -106,7 +106,7 @@ async function buildClosedDrawAia(draw: DrawRecord, projectName: string, txns: a
       vendor: t.payee, invoiceDate: t.date,
       item: match(t.division_number) ?? t.division_number,
       costType: t.description || t.transaction_type,
-      amount: Number(t.amount), retainage: Number(t.retainage_amount),
+      amount: Number(t.amount), retainage: Number(t.retainage_amount) + Number(t.deferred_amount ?? 0),
       invoiceNumber: vendorInvoiceNumber(t, numbers),
     })),
   });

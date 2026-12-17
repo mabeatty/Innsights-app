@@ -173,7 +173,7 @@ export default function ProjectAccountingModule({
         const totalCompleted = previous + thisPeriod + materials;
         const pctComplete = scheduled > 0 ? (totalCompleted / scheduled) * 100 : 0;
         const balance = scheduled - totalCompleted;
-        const retainage = divTxns.reduce((s, t) => s + Number(t.retainage_amount), 0);
+        const retainage = divTxns.reduce((s, t) => s + Number(t.retainage_amount) + Number(t.deferred_amount ?? 0), 0);
         return { division_number: div.division_number, division_name: div.division_name, cost_type: div.cost_type, scheduled, previous, thisPeriod, materials, totalCompleted, pctComplete, balance, retainage };
       });
 

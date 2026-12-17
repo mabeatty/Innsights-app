@@ -127,15 +127,15 @@ Deno.serve(async (req) => {
       for (const l of src as any[]) {
         const [divRaw, ...rest] = String(l.category ?? "").split(" — ");
         const div = divRaw.trim(); const name = rest.join(" — ").trim();
-        const gross = Number(l.amount ?? 0); const ret = Number(l.retainage_amount ?? 0);
-        const net = l.net_amount != null ? Number(l.net_amount) : gross - ret;
+        const gross = Number(l.amount ?? 0); const ret = Number(l.retainage_amount ?? 0); const def = Number(l.deferred_amount ?? 0);
+        const net = l.net_amount != null ? Number(l.net_amount) : gross - ret - def;
         if (!net) continue;
         const acct = accountFor(div, name);
         if (!acct) { missing.push(`${div} ${name}`.trim()); continue; }
         billLines.push({
           Amount: Math.round(net * 100) / 100,
           DetailType: "AccountBasedExpenseLineDetail",
-          Description: `${div} ${name}`.trim() + (ret ? ` (gross ${gross.toFixed(2)}, retainage ${ret.toFixed(2)})` : ""),
+          Description: `${div} ${name}`.trim() + (ret ? ` (gross ${gross.toFixed(2)}, retainage ${ret.toFixed(2)})` : "") + (def > 0 ? ` (earned ${gross.toFixed(2)}, deferred ${def.toFixed(2)})` : def < 0 ? " (deferred fee release)" : ""),
           AccountBasedExpenseLineDetail: { AccountRef: { value: acct } },
         });
       }

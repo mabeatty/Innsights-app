@@ -61,7 +61,7 @@ export function previousCertificates(
   transactions: BudgetTransaction[],
 ): PreviousCertificates {
   const drawn = transactions.filter((t) => t.draw_id != null && APPROVED_STATUSES.has(t.status));
-  const ledger = cents(sum(drawn, (t) => Number(t.amount) - Number(t.retainage_amount)));
+  const ledger = cents(sum(drawn, (t) => Number(t.amount) - Number(t.retainage_amount) - Number(t.deferred_amount ?? 0)));
   const last = [...draws].sort((a, b) => b.draw_number - a.draw_number)[0];
   const certified = last ? line6(last.snapshot_json) : null;
   if (certified === null) return { amount: ledger, source: "ledger", difference: 0 };
@@ -89,7 +89,9 @@ export function computeG702(input: {
   const materials = sum(Object.values(input.materialsStored), (v) => v);
   const totalCompletedStored = cents(sum(approved, (t) => Number(t.amount)) + materials);
   const retainage = cents(sum(approved, (t) => Number(t.retainage_amount)));
-  const totalEarnedLessRetainage = cents(totalCompletedStored - retainage);
+  // Deferred fees are completed work that isn't being requested yet; a release is negative and adds it back.
+  const deferred = cents(sum(approved, (t) => Number(t.deferred_amount ?? 0)));
+  const totalEarnedLessRetainage = cents(totalCompletedStored - retainage - deferred);
   const prior = cents(input.previousCertificates);
 
   return {
@@ -98,6 +100,7 @@ export function computeG702(input: {
     contractSumToDate,
     totalCompletedStored,
     retainage,
+    deferred,
     totalEarnedLessRetainage,
     previousCertificates: prior,
     currentPaymentDue: cents(totalEarnedLessRetainage - prior),

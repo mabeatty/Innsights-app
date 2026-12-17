@@ -140,7 +140,8 @@ export default function G702Tab({ budgetRows, transactions, materialsStored, for
             <SummaryLine number="3." label="Contract Sum to Date (Line 1 ± 2)" value={fmtDecimal(g.contractSumToDate)} bold />
             <SummaryLine number="4." label="Total Completed & Stored to Date" value={fmtDecimal(g.totalCompletedStored)} />
             <SummaryLine number="5." label="Retainage" value={fmtDecimal(g.retainage)} />
-            <SummaryLine number="6." label="Total Earned Less Retainage (Line 4 − 5)" value={fmtDecimal(g.totalEarnedLessRetainage)} />
+            {g.deferred !== 0 && <SummaryLine number="5a." label="Deferred Fees" value={fmtDecimal(g.deferred)} />}
+            <SummaryLine number="6." label={g.deferred !== 0 ? "Total Earned Less Retainage and Deferred Fees (Line 4 − 5 − 5a)" : "Total Earned Less Retainage (Line 4 − 5)"} value={fmtDecimal(g.totalEarnedLessRetainage)} />
 
             <Separator className="my-1" />
 

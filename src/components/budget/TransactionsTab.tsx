@@ -28,6 +28,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/contexts/AuthContext";
 import { isDrawEligible, isHeldForNextDraw } from "./drawHold";
 import { featureFlags } from "@/lib/featureFlags";
+import DeferredBalanceCard from "./DeferredBalanceCard";
+import { deferredBalances } from "./deferred";
 
 interface Props {
   projectId: string;
@@ -388,12 +390,12 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
       const key = t.division_number;
       const existing = divisionMap.get(key) ?? { amount: 0, retainage: 0, name: t.division_name };
       existing.amount += Number(t.amount);
-      existing.retainage += Number(t.retainage_amount);
+      existing.retainage += Number(t.retainage_amount) + Number(t.deferred_amount ?? 0);
       divisionMap.set(key, existing);
     }
 
     const totalAmount = drawTxns.reduce((s: number, t: any) => s + Number(t.amount), 0);
-    const totalRetainage = drawTxns.reduce((s: number, t: any) => s + Number(t.retainage_amount), 0);
+    const totalRetainage = drawTxns.reduce((s: number, t: any) => s + Number(t.retainage_amount) + Number(t.deferred_amount ?? 0), 0);
 
     // Update snapshot_json with recalculated values
     const existingSnapshot = draw.snapshot_json ?? {};
@@ -683,6 +685,7 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
   const renderGroupRow = (g: TransactionGroup, readOnly: boolean, withDrawControl = false) => {
     const isExpanded = expandedGroups.has(g.groupId);
     const hasMultiple = g.items.length > 1;
+    const deferred = g.items.reduce((s, i) => s + Number(i.deferred_amount ?? 0), 0);
     const drawState = groupDrawState(g);
     const hasContract = !!(g.items[0] as any)?.contract_id;
     const sortedItems = [...g.items].sort(
@@ -736,6 +739,11 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
               <span className="truncate">{g.payee}{hasMultiple && <span className="ml-1.5 text-xs text-muted-foreground">({g.items.length} lines)</span>}</span>
               {withDrawControl && drawState === "held" && (
                 <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Held</span>
+              )}
+              {deferred !== 0 && (
+                <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                  {fmtDecimal(Math.abs(deferred))} {deferred > 0 ? "deferred" : "released"}
+                </span>
               )}
             </span>
           </td>
@@ -890,6 +898,8 @@ export default function TransactionsTab({ projectId, onTransactionsChange, draws
             </span>
             <span className="text-muted-foreground sm:ml-auto">Uncheck a transaction to hold it back — it rolls into the next draw.</span>
           </div>
+
+          <DeferredBalanceCard projectId={projectId} balances={deferredBalances(transactions)} onReleased={load} />
 
           {/* Current Draw Table */}
           <div className="rounded-lg border overflow-auto">
