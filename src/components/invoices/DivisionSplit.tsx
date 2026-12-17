@@ -9,6 +9,10 @@ export interface SplitLine { number: string; amount: number; description?: strin
 
 export const splitReady = (lines: SplitLine[]) => lines.length > 0 && lines.every((l) => l.number && l.amount > 0);
 export const splitTotal = (lines: SplitLine[]) => Math.round(lines.reduce((t, l) => t + (Number(l.amount) || 0), 0) * 100) / 100;
+/** Adding sets the invoice to the lines' total, so a difference is confirmed first. */
+export const confirmTotal = (lines: SplitLine[], billed: number | null | undefined) =>
+  billed == null || Math.abs(splitTotal(lines) - Number(billed)) <= 1 ||
+  window.confirm(`The division lines total ${formatCurrency(splitTotal(lines))}, but the invoice shows ${formatCurrency(Number(billed))}. Add it at ${formatCurrency(splitTotal(lines))}?`);
 /** The lines in the shape the server takes: the division's number, name and cost type with each amount. */
 export const splitPayload = (lines: SplitLine[]) =>
   lines.map((l) => ({ number: l.number, name: l.name, cost_type: null, ...divisionFor(l.number), amount: l.amount, description: l.description ?? "" }));

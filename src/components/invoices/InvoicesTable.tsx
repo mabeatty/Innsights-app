@@ -9,7 +9,7 @@ import { Plus, Mail, Stamp, X } from "lucide-react";
 import { format } from "date-fns";
 import { Invoice, formatCurrency } from "./types";
 import { useIntake, assignLines, savedLines } from "./useIntake";
-import DivisionSplit, { splitReady, type SplitLine } from "./DivisionSplit";
+import DivisionSplit, { confirmTotal, splitReady, type SplitLine } from "./DivisionSplit";
 import { codingHint, useCodingHistory, type CodingHint } from "./codingHistory";
 import { toast } from "sonner";
 import InboxMenu from "./InboxMenu";
@@ -250,7 +250,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                 </TableCell>
                 <TableCell />
                 <TableCell className="whitespace-nowrap py-1.5 text-right">
-                  <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={intake.busy || !intake.projectFor(i) || intake.isReading(i) || !splitReady(intake.linesFor(i))} onClick={() => intake.add(i)}>Add</Button>
+                  <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={intake.busy || !intake.projectFor(i) || intake.isReading(i) || !splitReady(intake.linesFor(i))} onClick={() => { if (confirmTotal(intake.linesFor(i), i.amount)) intake.add(i); }}>Add</Button>
                   <button aria-label="Dismiss" title="Dismiss" disabled={intake.busy} onClick={() => intake.dismiss(i)}
                     className="ml-1 rounded-full p-1 align-middle text-foreground/50 hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50">
                     <X className="h-4 w-4" />
@@ -306,7 +306,7 @@ export default function InvoicesTable({ projectId, hideProjectColumn }: Props) {
                       const missing = !project ? "Choose a project first" : !splitReady(lines) ? "Choose a division first" : "";
                       return (
                         <span title={missing}>
-                          <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={!!missing || adding !== null} onClick={() => placeLines(i, lines)}>Add</Button>
+                          <Button size="sm" className="h-7 rounded-full px-3 text-xs" disabled={!!missing || adding !== null} onClick={() => { if (confirmTotal(lines, i.amount)) placeLines(i, lines); }}>Add</Button>
                         </span>
                       );
                     })()}
