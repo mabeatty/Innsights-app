@@ -13,7 +13,7 @@ const fmtCurrency = (n: number) =>
 const fmtTimestamp = (ts: string) =>
   new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-// Bank balances for the project, taken from the project's QuickBooks company.
+// Bank balances for the project, taken from the project's linked bank account.
 export default function AccountBalanceSection({ projectId }: Props) {
   const { loading, refreshing, connected, accounts, total, asOf, source, note, error, refresh } = useQbBankBalances(projectId);
 
@@ -25,7 +25,7 @@ export default function AccountBalanceSection({ projectId }: Props) {
         <CardContent className="py-6 text-center">
           <Landmark className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
           <p className="text-sm text-muted-foreground">
-            {error ?? "Connect this project's QuickBooks company to see its bank balances."}
+            {error ?? "Link a bank account in Project Info to see its balance."}
           </p>
         </CardContent>
       </Card>
@@ -37,7 +37,7 @@ export default function AccountBalanceSection({ projectId }: Props) {
       <CardContent className="pt-5 pb-4">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs text-muted-foreground mb-1">{source === "plaid" ? "Bank balance" : "Book balance per QuickBooks"}</p>
+            <p className="text-xs text-muted-foreground mb-1">Bank balance</p>
             <p className="text-3xl font-bold">{total !== null ? fmtCurrency(total) : "—"}</p>
             {asOf && <p className="text-xs text-muted-foreground mt-2">Last refreshed: {fmtTimestamp(asOf)}</p>}
           </div>

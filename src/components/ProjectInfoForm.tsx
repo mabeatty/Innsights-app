@@ -401,7 +401,7 @@ function ProjectAccountField({ projectId }: { projectId: string }) {
           ))}
         </SelectContent>
       </Select>
-      <p className="text-xs text-muted-foreground">Link a bank account (connected under Expenses › Expense Settings) to show its real balance as this project's Cash Balance. Without one, the balance comes from QuickBooks.</p>
+      <p className="text-xs text-muted-foreground">Link a bank account (connected under Expenses › Expense Settings) to show its real balance as this project's Cash Balance. Cash Balance shows nothing until one is linked.</p>
       <ConnectBankButton projectId={projectId} onDone={() => setReload(r => r + 1)} />
     </div>
   );

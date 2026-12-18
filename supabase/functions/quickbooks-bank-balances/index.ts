@@ -1,6 +1,5 @@
-// Returns a project's cash balance. If a bank account (Plaid) is linked to the project, that is the
-// bank's own current balance; otherwise it is the books' balance of each Bank account in the project's
-// QuickBooks company. Read-only; nothing is stored.
+// Returns a project's cash balance: the bank's own current balance for the bank account linked to the
+// project (Plaid). Nothing if no account is linked. Read-only; nothing is stored.
 // Called by a signed-in org member with { project_id }, or by the cron token.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -72,31 +71,11 @@ Deno.serve(async (req) => {
           });
         }
         console.error("Plaid balance failed", r.status, JSON.stringify(pj).slice(0, 300));
-        plaidNote = "The linked bank account could not be read, so this is the QuickBooks balance.";
-      } catch (e) { console.error(e); plaidNote = "The linked bank account could not be read, so this is the QuickBooks balance."; }
+        plaidNote = "The linked bank account could not be read. Try reconnecting it in Project Info.";
+      } catch (e) { console.error(e); plaidNote = "The linked bank account could not be read. Try reconnecting it in Project Info."; }
     }
   }
 
-  let cq = db.from("quickbooks_connections").select("*").eq("project_id", projectId);
-  if (orgId) cq = cq.eq("org_id", orgId);
-  const { data: conn } = await cq.limit(1).maybeSingle();
-  if (!conn) return json({ connected: false, accounts: [] });
-
-  try {
-    const token = await accessTokenFor(db, conn);
-    const q = encodeURIComponent("SELECT Id, Name, FullyQualifiedName, AccountSubType, CurrentBalance, Active FROM Account WHERE AccountType = 'Bank' MAXRESULTS 100");
-    const res = await fetch(`https://quickbooks.api.intuit.com/v3/company/${conn.realm_id}/query?query=${q}&minorversion=65`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-    });
-    const text = await res.text();
-    if (!res.ok) { console.error("QB status", res.status, text); return json({ error: "QuickBooks did not return balances" }, 502); }
-    const rows = JSON.parse(text)?.QueryResponse?.Account ?? [];
-    const accounts = rows.filter((a: any) => a.Active !== false).map((a: any) => ({
-      id: a.Id, name: a.FullyQualifiedName || a.Name, subtype: a.AccountSubType ?? null, balance: Number(a.CurrentBalance ?? 0),
-    }));
-    return json({ connected: true, source: "quickbooks", note: plaidNote, company: conn.company_name, as_of: new Date().toISOString(), accounts });
-  } catch (e) {
-    console.error(e);
-    return json({ error: (e as Error).message }, 500);
-  }
+  // No linked bank account: no balance (QuickBooks is deliberately not used).
+  return json({ connected: false, accounts: [], note: plaidNote });
 });

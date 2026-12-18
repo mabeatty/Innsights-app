@@ -38,7 +38,7 @@ serve(async (req) => {
       });
     }
 
-    const plaidRes = await fetch("https://production.plaid.com/link/token/create", {
+    const makeToken = (withRedirect: boolean) => fetch("https://production.plaid.com/link/token/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -49,11 +49,18 @@ serve(async (req) => {
         products: ["transactions"],
         country_codes: ["US"],
         language: "en",
-        redirect_uri: "https://mabeatty-innsights.vercel.app/oauth-callback",
+        ...(withRedirect ? { redirect_uri: "https://mabeatty-innsights.vercel.app/oauth-callback" } : {}),
       }),
     });
-
-    const plaidData = await plaidRes.json();
+    let plaidRes = await makeToken(true);
+    let plaidData = await plaidRes.json();
+    // If the return address isn't registered in the Plaid dashboard, connect without it
+    // (works for banks that don't use a redirect sign-in).
+    if (!plaidRes.ok && JSON.stringify(plaidData).includes("redirect")) {
+      console.error("Redirect URI not registered; retrying without it:", plaidData?.error_message);
+      plaidRes = await makeToken(false);
+      plaidData = await plaidRes.json();
+    }
     if (!plaidRes.ok) {
       console.error("Plaid error:", plaidData);
       return new Response(JSON.stringify({ error: "Failed to create link token" }), {
