@@ -145,7 +145,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
   return (
     <div className="space-y-6 pt-4">
       {/* Top metric row */}
-      <div className={`grid grid-cols-2 gap-3 md:grid-cols-4`}>
+      <div className={`grid grid-cols-2 gap-3 ${isPartner ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
         {summaryCards.map((c) => (
           <Card key={c.label}>
             <CardContent className="pt-4 pb-3 px-4">
@@ -154,6 +154,23 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
             </CardContent>
           </Card>
         ))}
+        {isPartner && (
+          <Card>
+            <CardContent className="pt-4 pb-3 px-4">
+              <p className="text-xs text-muted-foreground ">Cash Balance</p>
+              {balanceLoading ? (
+                <p className="text-lg font-bold mt-1 text-muted-foreground">…</p>
+              ) : qbConnected ? (
+                <>
+                  <p className="text-lg font-bold mt-1">{balance !== null ? fmtDecimal(balance) : "—"}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">per QuickBooks</p>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground mt-1">— Connect QuickBooks</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
         <Card className="border-primary/30 bg-primary/5">
           <CardContent className="pt-4 pb-3 px-4">
             <p className="text-xs text-muted-foreground ">Cost Per Key</p>
