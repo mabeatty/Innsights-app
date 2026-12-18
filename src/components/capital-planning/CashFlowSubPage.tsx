@@ -35,7 +35,6 @@ interface Props {
   cashFlowRows: CashFlowRow[];
   upsertCashFlow: (monthYear: string, fields: Partial<CashFlowRow>) => Promise<void>;
   deleteCashFlowAll: () => Promise<void>;
-  plaidAccountId?: string | null;
 }
 
 function formatMonthLabel(my: string): string {
@@ -59,7 +58,7 @@ function generateMonthRange(start: string, end: string): string[] {
   return months;
 }
 
-export default function CashFlowSubPage({ projectId, budgetTotal, cashFlowRows, upsertCashFlow, deleteCashFlowAll, plaidAccountId }: Props) {
+export default function CashFlowSubPage({ projectId, budgetTotal, cashFlowRows, upsertCashFlow, deleteCashFlowAll }: Props) {
   const { isPartner } = useAuth();
   const [startMonth, setStartMonth] = useState("");
   const [endMonth, setEndMonth] = useState("");
@@ -189,7 +188,7 @@ export default function CashFlowSubPage({ projectId, budgetTotal, cashFlowRows, 
     <div className="space-y-6 pt-2">
       {/* Account Balance — Partners only */}
       {isPartner && (
-        <AccountBalanceSection projectId={projectId} plaidAccountId={plaidAccountId ?? null} />
+        <AccountBalanceSection projectId={projectId} />
       )}
 
       {/* Summary Card */}

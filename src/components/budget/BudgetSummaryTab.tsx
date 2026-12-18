@@ -7,6 +7,7 @@ import { useAPAging, daysPastDue as apDaysPastDue, daysAgo as apDaysAgo, fmtShor
 import InvoiceDetailDialog from "../invoices/InvoiceDetailDialog";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import DraftEmailDialog, { type DraftTarget } from "../draws/DraftEmailDialog";
+import { useQbBankBalances } from "@/hooks/useQbBankBalances";
 import { useProjectSummary } from "./summary/useProjectSummary";
 import { ActivityCard, DrawCard, ItemsCard, ScheduleCard } from "./summary/SummaryPanels";
 import { buildTimeline, drawMissing, itemsToAddress } from "./summary/summaryLogic";
@@ -47,7 +48,6 @@ const fmtShortDate = (dateStr: string | null) => {
 
 export default function BudgetSummaryTab({ budgetRows, transactions, materialsStored, projectId }: Props) {
   const { isPartner } = useAuth();
-  const [plaidAccountId, setPlaidAccountId] = useState<string | null>(null);
   const [roomCount, setRoomCount] = useState<number | null>(null);
   const { approvedRows: apRows, refetch: refetchAPAging } = useAPAging(projectId);
   const [apExpanded, setApExpanded] = useState(false);
@@ -64,18 +64,6 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
   );
   const todo = useMemo(() => itemsToAddress({ invoices: summary.pendingInvoices, changeOrders: summary.changeOrders }), [summary]);
   const timeline = useMemo(() => buildTimeline(summary.tasks, summary.opening), [summary]);
-
-  useEffect(() => {
-    if (!isPartner) return;
-    supabase
-      .from("projects")
-      .select("plaid_account_id")
-      .eq("id", projectId)
-      .single()
-      .then(({ data: proj }) => {
-        setPlaidAccountId((proj as any)?.plaid_account_id ?? null);
-      });
-  }, [projectId, isPartner]);
 
   useEffect(() => {
     (async () => {
@@ -151,32 +139,8 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
     { label: "Balance to Finish", value: fmtDecimal(balanceToFinish) },
   ];
 
-  // Account balance card for Partners
-  const [balance, setBalance] = useState<number | null>(null);
-  const [balanceLoading, setBalanceLoading] = useState(false);
-
-  useEffect(() => {
-    if (!isPartner || !plaidAccountId) return;
-    setBalanceLoading(true);
-    supabase
-      .from("plaid_accounts")
-      .select("plaid_account_id")
-      .eq("id", plaidAccountId)
-      .single()
-      .then(({ data: acct }) => {
-        if (!acct) { setBalanceLoading(false); return; }
-        supabase
-          .from("plaid_transactions")
-          .select("amount")
-          .eq("account_id", (acct as any).plaid_account_id ?? "")
-          .then(({ data: balData }) => {
-            if (balData) {
-              setBalance(balData.reduce((s, t) => s + Number(t.amount), 0));
-            }
-            setBalanceLoading(false);
-          });
-      });
-  }, [plaidAccountId, isPartner]);
+  // Cash balance for Partners, from the project's QuickBooks company
+  const { loading: balanceLoading, connected: qbConnected, total: balance } = useQbBankBalances(projectId, isPartner);
 
   return (
     <div className="space-y-6 pt-4">
@@ -218,10 +182,10 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
                   <p className="text-xs text-muted-foreground">Cash Balance</p>
                   {balanceLoading ? (
                     <p className="text-lg font-bold mt-0.5 text-muted-foreground">…</p>
-                  ) : plaidAccountId ? (
+                    ) : qbConnected ? (
                     <p className="text-lg font-bold mt-0.5">{balance !== null ? fmtDecimal(balance) : "—"}</p>
                   ) : (
-                    <p className="text-xs text-muted-foreground mt-1">Link in Project Info</p>
+                    <p className="text-xs text-muted-foreground mt-1">Connect QuickBooks</p>
                   )}
                 </div>
                 <div>

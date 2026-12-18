@@ -293,7 +293,6 @@ export function ProjectInfoForm({ projectId, project, brands, canEditProject, on
       <section className="space-y-4">
         <h3 className="text-sm font-semibold text-muted-foreground">Integrations</h3>
         <Field label="ClickUp List ID" value={info.clickup_list_id} onChange={v => update("clickup_list_id", v)} placeholder="e.g. 901234567890" />
-        <ProjectAccountField projectId={projectId} />
       </section>
 
       {/* QuickBooks company for this project's entity */}
@@ -316,56 +315,3 @@ function Field({ label, value, onChange, type = "text", className = "", placehol
   );
 }
 
-function ProjectAccountField({ projectId }: { projectId: string }) {
-  const { isPartner } = useAuth();
-  const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([]);
-  const [selected, setSelected] = useState<string>("");
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    if (!isPartner) return;
-    (async () => {
-      const [{ data: accts }, { data: proj }] = await Promise.all([
-        supabase.from("plaid_accounts").select("id, institution_name, mask, name"),
-        supabase.from("projects").select("plaid_account_id").eq("id", projectId).single(),
-      ]);
-      if (accts) {
-        setAccounts(accts.map((a: any) => ({
-          id: a.id,
-          label: `${a.institution_name}${a.mask ? ` — ${a.mask}` : ""} (${a.name})`,
-        })));
-      }
-      setSelected((proj as any)?.plaid_account_id ?? "");
-      setLoaded(true);
-    })();
-  }, [projectId, isPartner]);
-
-  if (!isPartner || !loaded) return null;
-
-  const handleChange = async (value: string) => {
-    const accountId = value === "none" ? null : value;
-    setSelected(accountId ?? "");
-    const { error } = await supabase
-      .from("projects")
-      .update({ plaid_account_id: accountId } as any)
-      .eq("id", projectId);
-    if (error) toast.error("Failed to link account");
-    else toast.success(accountId ? "Account linked to project" : "Account unlinked");
-  };
-
-  return (
-    <div className="space-y-1.5">
-      <Label>Project Account</Label>
-      <Select value={selected || "none"} onValueChange={handleChange}>
-        <SelectTrigger><SelectValue placeholder="Select an account" /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">No account linked</SelectItem>
-          {accounts.map(a => (
-            <SelectItem key={a.id} value={a.id}>{a.label}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <p className="text-xs text-muted-foreground">Link a Plaid-connected bank account to this project.</p>
-    </div>
-  );
-}

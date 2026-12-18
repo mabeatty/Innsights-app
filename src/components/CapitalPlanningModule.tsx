@@ -22,19 +22,7 @@ type SubPage = (typeof SUB_PAGES)[number]["key"];
 
 export default function CapitalPlanningModule({ projectId }: Props) {
   const [activePage, setActivePage] = useState<SubPage>("predev");
-  const [plaidAccountId, setPlaidAccountId] = useState<string | null>(null);
   const data = useCapitalData(projectId);
-
-  useEffect(() => {
-    supabase
-      .from("projects")
-      .select("plaid_account_id")
-      .eq("id", projectId)
-      .single()
-      .then(({ data: proj }) => {
-        setPlaidAccountId((proj as any)?.plaid_account_id ?? null);
-      });
-  }, [projectId]);
 
   if (data.loading) return <p className="text-sm text-muted-foreground py-4">Loading capital planning…</p>;
 
@@ -78,7 +66,6 @@ export default function CapitalPlanningModule({ projectId }: Props) {
           cashFlowRows={data.cashFlowRows}
           upsertCashFlow={data.upsertCashFlow}
           deleteCashFlowAll={data.deleteCashFlowAll}
-          plaidAccountId={plaidAccountId}
         />
       )}
       {activePage === "model" && (
