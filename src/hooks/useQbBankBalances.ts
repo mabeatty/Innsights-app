@@ -10,6 +10,8 @@ export interface QbBankBalances {
   accounts: QbBankAccount[];
   total: number | null;
   asOf: string | null;
+  source: "plaid" | "quickbooks" | null;
+  note: string | null;
   error: string | null;
   refresh: () => Promise<void>;
 }
@@ -21,6 +23,8 @@ export function useQbBankBalances(projectId: string, enabled = true): QbBankBala
   const [connected, setConnected] = useState(false);
   const [accounts, setAccounts] = useState<QbBankAccount[]>([]);
   const [asOf, setAsOf] = useState<string | null>(null);
+  const [source, setSource] = useState<"plaid" | "quickbooks" | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -32,6 +36,8 @@ export function useQbBankBalances(projectId: string, enabled = true): QbBankBala
       setConnected(!!data?.connected);
       setAccounts(data?.accounts ?? []);
       setAsOf(data?.as_of ?? null);
+      setSource(data?.source ?? null);
+      setNote(data?.note ?? null);
     }
   }, [projectId]);
 
@@ -48,5 +54,5 @@ export function useQbBankBalances(projectId: string, enabled = true): QbBankBala
   }, [load]);
 
   const total = connected && accounts.length > 0 ? accounts.reduce((s, a) => s + a.balance, 0) : null;
-  return { loading, refreshing, connected, accounts, total, asOf, error, refresh };
+  return { loading, refreshing, connected, accounts, total, asOf, source, note, error, refresh };
 }

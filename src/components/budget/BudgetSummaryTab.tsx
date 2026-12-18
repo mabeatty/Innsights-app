@@ -140,7 +140,7 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
   ];
 
   // Cash balance for Partners, from the project's QuickBooks company
-  const { loading: balanceLoading, connected: qbConnected, total: balance } = useQbBankBalances(projectId, isPartner);
+  const { loading: balanceLoading, connected: qbConnected, total: balance, source: balanceSource } = useQbBankBalances(projectId, isPartner);
 
   return (
     <div className="space-y-6 pt-4">
@@ -163,10 +163,10 @@ export default function BudgetSummaryTab({ budgetRows, transactions, materialsSt
               ) : qbConnected ? (
                 <>
                   <p className="text-lg font-bold mt-1">{balance !== null ? fmtDecimal(balance) : "—"}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">per QuickBooks</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{balanceSource === "plaid" ? "per bank" : "book balance, QuickBooks"}</p>
                 </>
               ) : (
-                <p className="text-xs text-muted-foreground mt-1">— Connect QuickBooks</p>
+                <p className="text-xs text-muted-foreground mt-1">— Link a bank account or QuickBooks</p>
               )}
             </CardContent>
           </Card>

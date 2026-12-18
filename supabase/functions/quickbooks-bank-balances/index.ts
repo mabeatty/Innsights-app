@@ -1,5 +1,6 @@
-// Returns the current bank-account balances from a project's own QuickBooks company
-// (the books' balance for each Bank-type account). Read-only; nothing is stored.
+// Returns a project's cash balance. If a bank account (Plaid) is linked to the project, that is the
+// bank's own current balance; otherwise it is the books' balance of each Bank account in the project's
+// QuickBooks company. Read-only; nothing is stored.
 // Called by a signed-in org member with { project_id }, or by the cron token.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -50,6 +51,32 @@ Deno.serve(async (req) => {
     orgId = m.organization_id;
   }
 
+  // A bank account linked to the project: use the bank's own balance.
+  let plaidNote: string | null = null;
+  {
+    const { data: proj } = await db.from("projects").select("plaid_account_id, organization_id").eq("id", projectId).maybeSingle();
+    if (proj?.plaid_account_id && (!orgId || proj.organization_id === orgId)) {
+      try {
+        const { data: acct } = await db.from("plaid_accounts").select("plaid_account_id, name, mask, institution_name, connection_id").eq("id", proj.plaid_account_id).single();
+        const { data: pc } = await db.from("plaid_connections").select("access_token").eq("id", acct!.connection_id).single();
+        const r = await fetch("https://production.plaid.com/accounts/balance/get", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ client_id: Deno.env.get("PLAID_CLIENT_ID"), secret: Deno.env.get("PLAID_PRODUCTION_SECRET"), access_token: pc!.access_token, options: { account_ids: [acct!.plaid_account_id] } }),
+        });
+        const pj = await r.json();
+        const b = pj?.accounts?.[0]?.balances;
+        if (r.ok && b) {
+          return json({
+            connected: true, source: "plaid", company: acct!.institution_name, as_of: new Date().toISOString(),
+            accounts: [{ id: acct!.plaid_account_id, name: `${acct!.institution_name} ${acct!.name}${acct!.mask ? ` (${acct!.mask})` : ""}`, subtype: null, balance: Number(b.current ?? b.available ?? 0) }],
+          });
+        }
+        console.error("Plaid balance failed", r.status, JSON.stringify(pj).slice(0, 300));
+        plaidNote = "The linked bank account could not be read, so this is the QuickBooks balance.";
+      } catch (e) { console.error(e); plaidNote = "The linked bank account could not be read, so this is the QuickBooks balance."; }
+    }
+  }
+
   let cq = db.from("quickbooks_connections").select("*").eq("project_id", projectId);
   if (orgId) cq = cq.eq("org_id", orgId);
   const { data: conn } = await cq.limit(1).maybeSingle();
@@ -67,7 +94,7 @@ Deno.serve(async (req) => {
     const accounts = rows.filter((a: any) => a.Active !== false).map((a: any) => ({
       id: a.Id, name: a.FullyQualifiedName || a.Name, subtype: a.AccountSubType ?? null, balance: Number(a.CurrentBalance ?? 0),
     }));
-    return json({ connected: true, company: conn.company_name, as_of: new Date().toISOString(), accounts });
+    return json({ connected: true, source: "quickbooks", note: plaidNote, company: conn.company_name, as_of: new Date().toISOString(), accounts });
   } catch (e) {
     console.error(e);
     return json({ error: (e as Error).message }, 500);
