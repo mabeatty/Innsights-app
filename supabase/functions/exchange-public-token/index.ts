@@ -37,7 +37,7 @@ serve(async (req) => {
       });
     }
 
-    const { public_token, institution_name, institution_id } = await req.json();
+    const { public_token, institution_name, institution_id, project_id } = await req.json();
     if (!public_token) {
       return new Response(JSON.stringify({ error: "Missing public_token" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -83,14 +83,14 @@ serve(async (req) => {
     }
 
     // Store the connection
-    const { error: insertErr } = await adminClient.from("plaid_connections").insert({
+    const { data: newConn, error: insertErr } = await adminClient.from("plaid_connections").insert({
       org_id: orgMember.organization_id,
       institution_name: institution_name || "Unknown",
       institution_id: institution_id || "",
       access_token: plaidData.access_token,
       item_id: plaidData.item_id,
       status: "Active",
-    });
+    }).select("id").single();
 
     if (insertErr) {
       console.error("Insert error:", insertErr);
@@ -99,7 +99,31 @@ serve(async (req) => {
       });
     }
 
-    return new Response(JSON.stringify({ success: true }), {
+    // Save the bank's accounts now so one can be linked to a project right away.
+    let linked: string | null = null;
+    let accountCount = 0;
+    try {
+      const ar = await fetch("https://production.plaid.com/accounts/get", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: PLAID_CLIENT_ID, secret: PLAID_SECRET, access_token: plaidData.access_token }),
+      });
+      const aj = await ar.json();
+      const accts = (aj.accounts ?? []).filter((a: any) => a.type === "depository");
+      accountCount = accts.length;
+      if (accts.length) {
+        const { data: saved } = await adminClient.from("plaid_accounts").upsert(accts.map((a: any) => ({
+          org_id: orgMember.organization_id, connection_id: newConn!.id, plaid_account_id: a.account_id,
+          name: a.name, mask: a.mask, official_name: a.official_name, type: a.type, subtype: a.subtype,
+          institution_name: institution_name || "Unknown",
+        })), { onConflict: "plaid_account_id" }).select("id");
+        if (project_id && saved?.length === 1) {
+          await adminClient.from("projects").update({ plaid_account_id: saved[0].id }).eq("id", project_id).eq("organization_id", orgMember.organization_id);
+          linked = saved[0].id;
+        }
+      }
+    } catch (e) { console.error("Account save error:", e); }
+
+    return new Response(JSON.stringify({ success: true, linked, account_count: accountCount }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {

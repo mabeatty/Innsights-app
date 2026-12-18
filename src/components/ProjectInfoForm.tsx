@@ -1,3 +1,4 @@
+import { usePlaidLink } from "react-plaid-link";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -316,11 +317,46 @@ function Field({ label, value, onChange, type = "text", className = "", placehol
   );
 }
 
+function ConnectBankButton({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+  const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const start = async () => {
+    setLoading(true);
+    const { data, error } = await supabase.functions.invoke("create-link-token");
+    setLoading(false);
+    if (error || !data?.link_token) { toast.error("Could not start the bank connection."); return; }
+    localStorage.setItem("plaid_link_token", data.link_token);
+    localStorage.setItem("plaid_project_id", projectId);
+    localStorage.setItem("plaid_return_to", window.location.pathname + window.location.search);
+    setLinkToken(data.link_token);
+  };
+  const { open, ready } = usePlaidLink({
+    token: linkToken,
+    onSuccess: async (public_token, metadata) => {
+      localStorage.removeItem("plaid_project_id");
+      const { data, error } = await supabase.functions.invoke("exchange-public-token", {
+        body: { public_token, project_id: projectId, institution_name: metadata.institution?.name || "Unknown", institution_id: metadata.institution?.institution_id || "" },
+      });
+      if (error) { toast.error("Failed to connect the bank."); return; }
+      toast.success(data?.linked ? "Bank account connected and linked to this project" : "Bank connected. Pick the account for this project below.");
+      onDone();
+    },
+    onExit: () => { setLinkToken(null); },
+  });
+  useEffect(() => { if (linkToken && ready) open(); }, [linkToken, ready, open]);
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={start} disabled={loading}>
+      {loading ? "Connecting…" : "Connect a bank account"}
+    </Button>
+  );
+}
+
 function ProjectAccountField({ projectId }: { projectId: string }) {
   const { isPartner } = useAuth();
   const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([]);
   const [selected, setSelected] = useState<string>("");
   const [loaded, setLoaded] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!isPartner) return;
@@ -338,7 +374,7 @@ function ProjectAccountField({ projectId }: { projectId: string }) {
       setSelected((proj as any)?.plaid_account_id ?? "");
       setLoaded(true);
     })();
-  }, [projectId, isPartner]);
+  }, [projectId, isPartner, reload]);
 
   if (!isPartner || !loaded) return null;
 
@@ -366,6 +402,7 @@ function ProjectAccountField({ projectId }: { projectId: string }) {
         </SelectContent>
       </Select>
       <p className="text-xs text-muted-foreground">Link a bank account (connected under Expenses › Expense Settings) to show its real balance as this project's Cash Balance. Without one, the balance comes from QuickBooks.</p>
+      <ConnectBankButton projectId={projectId} onDone={() => setReload(r => r + 1)} />
     </div>
   );
 }
