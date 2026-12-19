@@ -6,7 +6,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-token",
 };
 const API = "https://quickbooks.api.intuit.com/v3/company";
 const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -57,19 +57,31 @@ Deno.serve(async (req) => {
   const json = (b: unknown, status = 200) =>
     new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Unauthorized" }, 401);
-  const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
-  const { data: { user } } = await userClient.auth.getUser();
-  if (!user) return json({ error: "Unauthorized" }, 401);
-
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // Either a signed-in org member, or the internal cron token (used for re-sending stuck invoices).
+  let user: any = null;
+  const cronToken = req.headers.get("x-cron-token");
+  if (cronToken) {
+    const { data: cfg } = await db.from("intake_config").select("cron_token").limit(1).single();
+    if (!cfg || cfg.cron_token !== cronToken) return json({ error: "Unauthorized" }, 401);
+  } else {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) return json({ error: "Unauthorized" }, 401);
+    const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
+    const { data: { user: u } } = await userClient.auth.getUser();
+    if (!u) return json({ error: "Unauthorized" }, 401);
+    user = u;
+  }
+
   const { invoice_id } = await req.json().catch(() => ({}));
   if (!invoice_id) return json({ error: "Missing invoice_id" }, 400);
 
-  const { data: member } = await db.from("organization_members").select("organization_id").eq("user_id", user.id).limit(1).single();
   const { data: inv } = await db.from("invoices").select("*").eq("id", invoice_id).maybeSingle();
-  if (!inv || !member || inv.organization_id !== member.organization_id) return json({ error: "Invoice not found" }, 404);
+  if (!inv) return json({ error: "Invoice not found" }, 404);
+  if (user) {
+    const { data: member } = await db.from("organization_members").select("organization_id").eq("user_id", user.id).limit(1).single();
+    if (!member || inv.organization_id !== member.organization_id) return json({ error: "Invoice not found" }, 404);
+  }
   if (inv.status !== "Approved") return json({ skipped: "Invoice is not approved yet." });
   if (inv.qb_bill_id) return json({ skipped: "Already in QuickBooks.", bill_id: inv.qb_bill_id });
 
@@ -84,10 +96,10 @@ Deno.serve(async (req) => {
     .eq("id", inv.id).is("qb_bill_id", null).or("qb_sync_status.is.null,qb_sync_status.neq.pending").select("id");
   if (!claimed?.length) return json({ skipped: "A QuickBooks send is already in progress." });
 
-  const { data: profile } = await db.from("profiles").select("first_name,last_name").eq("user_id", user.id).maybeSingle();
-  const who = `${profile?.first_name ?? ""} ${profile?.last_name ?? ""}`.trim() || user.email || "system";
+  const { data: profile } = user ? await db.from("profiles").select("first_name,last_name").eq("user_id", user.id).maybeSingle() : { data: null };
+  const who = `${profile?.first_name ?? ""} ${profile?.last_name ?? ""}`.trim() || user?.email || "Innsights (re-send)";
   const audit = (action: string, notes?: string) =>
-    db.from("invoice_audit_trail").insert({ invoice_id: inv.id, action, performed_by: user.id, performed_by_name: who, notes: notes ?? null });
+    db.from("invoice_audit_trail").insert({ invoice_id: inv.id, action, performed_by: user?.id ?? null, performed_by_name: who, notes: notes ?? null });
 
   try {
     const realm = conn.realm_id;
