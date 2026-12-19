@@ -110,12 +110,15 @@ Deno.serve(async (req) => {
     if (!billId) {
       // Lines: one per division, net of retainage, coded to a QuickBooks account.
       const { data: lines } = await db.from("invoice_line_items").select("*").eq("invoice_id", inv.id);
-      const accounts = (await qbQuery(realm, token, "select Id, AcctNum, Name, FullyQualifiedName from Account where Active = true MAXRESULTS 1000")).Account ?? [];
+      const accounts = (await qbQuery(realm, token, "select Id, AcctNum, Name, FullyQualifiedName, AccountType from Account where Active = true MAXRESULTS 1000")).Account ?? [];
       const map = (conn.account_map ?? {}) as Record<string, string>;
       const accountFor = (div: string, name: string): string | undefined => {
         if (map[div]) return map[div];
         const byNum = accounts.find((a: any) => a.AcctNum && a.AcctNum === div);
         if (byNum) return byNum.Id;
+        // Capitalized project costs: the project's chart has a CIP sub-account per division ("CIP - Soft Costs:61 Development Services & Fees").
+        const byDivision = div ? accounts.find((a: any) => (a.FullyQualifiedName ?? "").startsWith("CIP") && (a.Name ?? "").startsWith(div + " ")) : undefined;
+        if (byDivision) return byDivision.Id;
         const n = name.toLowerCase();
         const byName = n ? accounts.find((a: any) => (a.Name ?? "").toLowerCase() === n || (a.FullyQualifiedName ?? "").toLowerCase() === n) : undefined;
         return byName?.Id ?? map["default"];
